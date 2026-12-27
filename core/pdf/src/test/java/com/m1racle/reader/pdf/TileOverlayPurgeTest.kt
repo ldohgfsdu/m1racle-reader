@@ -79,6 +79,23 @@ class TileOverlayPurgeTest {
         assertEquals(2L, purged.sequence)
     }
 
+    @Test
+    fun `memory trim removes displayed tiles without another successful render`() {
+        val tiles = listOf(entry(0), entry(1), entry(2))
+        var overlay = TileOverlaySnapshot(sequence = 3L, entries = tiles.associateBy { it.key })
+        val cache = PdfTileLru(maxBytes = 120L, onEvicted = { evicted ->
+            overlay = overlay.purgedWithout(evicted.mapTo(hashSetOf()) { it.key }) ?: overlay
+        })
+        tiles.forEach { cache.put(it, emptySet()) }
+
+        cache.trimTo(cache.bytes / 2)
+
+        assertEquals(40L, cache.bytes)
+        assertEquals(setOf(tiles.last().key), overlay.entries.keys)
+        assertSame(tiles.last(), overlay.entries.values.single())
+        assertEquals(4L, overlay.sequence)
+    }
+
     private fun entryKey(page: Int): PdfTileKey =
         PdfTileKey("doc", 1L, 1L, page, 0, 0, 1, 0, 0)
 }

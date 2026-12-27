@@ -13,37 +13,45 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp as lerpFloat
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.asAndroidRuntimeShader
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.runtimeShaderEffect
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow as LibraryShadow
+import com.m1racle.reader.data.settings.GlassMode
 
 /**
  * Semantic material roles. Components own geometry; the engine owns every
@@ -55,15 +63,16 @@ enum class GlassMaterialRole {
     Capsule,
     /** Compact selected lens over segmented labels. */
     SelectionLens,
-    /** Navigation pickup with room to refract the captured rail outline. */
+    /** Navigation pickup with an independent rim and a captured rail surface. */
     DockLens,
     Menu,
     ExpandedMenu,
     SettingsCard,
-    Dialog,
-    /** Fixed, progressively diffused Markdown scroll edge. */
     ProgressiveChrome,
+    Dialog,
 }
+
+internal enum class DockLensLayer { Page, Rail }
 
 internal enum class GlassBackdropLayer {
     Root,
@@ -100,7 +109,10 @@ class GlassMaterialSpec internal constructor(
     val contentPressedOverlayAlpha: Float,
     val vibrancy: Boolean,
     val chromaticAberration: Boolean,
-    val chromaticAberrationStrength: Float,
+    /** Press-only rim drawn with the library's unmodified Highlight.Default. */
+    val libraryHighlight: Boolean,
+    /** Drop shadow drawn with the library's default Shadow. */
+    val libraryShadow: Boolean,
     val innerShadow: Dp,
     val environment: GlassEnvironment,
     val capability: GlassCapability,
@@ -139,10 +151,11 @@ private data class GlassRecipe(
     val lightContentMutedAlpha: Float = 0.58f,
     val darkContentMutedAlpha: Float = 0.75f,
     val depthEffect: Boolean,
-    val pressedScale: Float = 0.965f,
+    val pressedScale: Float = 1f,
     val vibrancy: Boolean = false,
     val chromaticAberration: Boolean = false,
-    val chromaticAberrationStrength: Float = 1f,
+    val libraryHighlight: Boolean = false,
+    val libraryShadow: Boolean = false,
     val innerShadow: Dp = 0.dp,
     val pressedLensHeight: Dp? = null,
     val pressedLensAmount: Dp? = null,
@@ -179,8 +192,7 @@ object GlassMaterialEngine {
         visibilityThreshold = 0.001f,
     )
 
-    // Base for the non-floating gradient and cross-window plate.
-    // Floating consumers derive their material from liquidGlassStyle below.
+    // Surface defaults shared by the floating recipes below.
     private val regularFrost = GlassRecipe(
         family = GlassOpticalFamily.CONTENT,
         lightTint = RadixColors.Gray3,
@@ -222,16 +234,6 @@ object GlassMaterialEngine {
         )
     }
 
-    // iOS Settings scroll edge: diffuse content colors rather than an opaque bar.
-    // The renderer fades this page-colored tint together with the blur depth.
-    private val progressiveChrome = regularFrost.copy(
-        lightSurfaceAlpha = 0.24f,
-        darkSurfaceAlpha = 0.52f,
-        blur = 24.dp,
-        shadow = 0.dp,
-        vibrancy = false,
-    )
-
     private val fallbackPlate = GlassRecipe(
         family = GlassOpticalFamily.FALLBACK,
         // Dialogs live in a separate platform window, so their soft plate
@@ -253,59 +255,69 @@ object GlassMaterialEngine {
 
     private val selectionLens = liquidRecipe(GlassMaterialRole.SelectionLens).copy(
         vibrancy = false,
-        lensEnabled = true,
+        depthEffect = true,
         pressedScale = 1f,
         pressedLensHeight = 4.dp,
         pressedLensAmount = 6.dp,
         pressedSurfaceAlpha = 0f,
-        pressedHighlightAlpha = 1f,
+        pressedHighlightAlpha = 0.48f,
         pressedInnerShadow = 3.dp,
-        chromaticAberration = true,
+    )
+
+    private val dockOptics = liquidRecipe(GlassMaterialRole.Dock).copy(
+        depthEffect = true,
+        chromaticAberration = false,
+        pressedSurfaceAlphaBoost = 0f,
+        pressedHighlightAlpha = 1f,
     )
 
     private val recipes = mapOf(
-        GlassMaterialRole.Dock to liquidRecipe(GlassMaterialRole.Dock).copy(
-            pressedScale = 1f,
-            // Use the PDF control material without its whole-surface press
-            // boost. Dock motion and the optical pickup have their own owners.
-            pressedSurfaceAlphaBoost = 0f,
-            pressedHighlightAlphaBoost = 0f,
-        ),
+        GlassMaterialRole.Dock to dockOptics,
         GlassMaterialRole.Control to liquidRecipe(GlassMaterialRole.Control).copy(
             family = GlassOpticalFamily.INTERACTIVE,
             pressedScale = 1.085f,
-            pressedSurfaceAlpha = 0.40f,
-            pressedDarkTint = RadixColors.GrayDark11,
+            pressedSurfaceAlpha = 0.72f,
+            pressedDarkTint = RadixColors.GrayDark5,
         ),
         GlassMaterialRole.Capsule to liquidRecipe(GlassMaterialRole.Capsule).copy(
             pressedScale = 1.075f,
-            pressedSurfaceAlpha = 0.40f,
-            pressedDarkTint = RadixColors.GrayDark11,
+            pressedSurfaceAlpha = 0.72f,
+            pressedDarkTint = RadixColors.GrayDark5,
         ),
         GlassMaterialRole.SelectionLens to selectionLens,
-        GlassMaterialRole.DockLens to selectionLens.copy(
-            darkSurfaceAlpha = liquidGlassStyle(GlassMaterialRole.DockLens, true).tint.alpha,
-            // Reach the real inset contour at the outer rim instead of
-            // refracting only the clear gap around the captured rail.
-            pressedLensHeight = 16.dp,
-            pressedLensAmount = 8.dp,
-            // Continuous edge dispersion; its ray separation stays sub-dp.
-            chromaticAberrationStrength = .05f,
-            pressedInnerShadow = 4.dp,
-            pressedHighlightAlpha = .7f,
+        // The selection samples the already refracted rail. Refracting the full
+        // page by another 32 dp here would duplicate edges under the labels.
+        GlassMaterialRole.DockLens to liquidRecipe(GlassMaterialRole.DockLens).copy(
+            blur = dockOptics.blur,
+            lensEnabled = true,
+            pressedLensHeight = 5.dp,
+            pressedLensAmount = 3.dp,
+            depthEffect = true,
+            chromaticAberration = false,
+            vibrancy = false,
+            highlightWidth = 0.5.dp,
+            pressedHighlightAlpha = 0.48f,
+            pressedSurfaceAlphaBoost = 0f,
+            lightShadowAlpha = .10f,
+            darkShadowAlpha = .10f,
         ),
         GlassMaterialRole.Menu to liquidRecipe(GlassMaterialRole.Menu).copy(
+            depthEffect = true,
+            chromaticAberration = false,
             exportsForSettingsCard = true,
         ),
-        GlassMaterialRole.ExpandedMenu to liquidRecipe(GlassMaterialRole.ExpandedMenu).copy(
-            family = GlassOpticalFamily.CONTENT,
-            exportsForSettingsCard = true,
-        ),
+        GlassMaterialRole.ExpandedMenu to liquidRecipe(GlassMaterialRole.ExpandedMenu),
         GlassMaterialRole.SettingsCard to liquidRecipe(GlassMaterialRole.SettingsCard).copy(
             backdropLayer = GlassBackdropLayer.RootAndMenu,
         ),
+        GlassMaterialRole.ProgressiveChrome to regularFrost.copy(
+            lightSurfaceAlpha = 0.24f,
+            darkSurfaceAlpha = 0.52f,
+            blur = 24.dp,
+            shadow = 0.dp,
+            vibrancy = false,
+        ),
         GlassMaterialRole.Dialog to fallbackPlate.copy(family = GlassOpticalFamily.PANEL),
-        GlassMaterialRole.ProgressiveChrome to progressiveChrome,
     )
 
     fun rolesWithConsumers(): Set<GlassMaterialRole> = recipes.keys
@@ -334,11 +346,27 @@ object GlassMaterialEngine {
         capability: GlassCapability = GlassCapability.FULL_OPTICAL,
         interaction: GlassInteractionState = GlassInteractionState.IDLE,
         qa: QaGlassSelection = QaGlass.selection,
+        mode: GlassMode = GlassMode.Auto,
     ): GlassMaterialSpec {
-        // QA-only experiment; BASELINE (and every non-qa build) returns null here.
-        val roleRecipe = checkNotNull(recipes[role]) { "Missing glass recipe for $role" }
-            .withQaOverride(qaGlassOverride(role, qa))
-        val recipe = if (capability == GlassCapability.SOLID_FALLBACK &&
+        val effectiveCapability = GlassCapabilityProbe.forMode(capability, mode)
+        val baseRecipe = recipes.getValue(role)
+        // PDF controls can sit over both a black scan and a white page. Keep
+        // sampled luminance in the range where the reader palette is legible.
+        val roleRecipe = if (
+            (environment == GlassEnvironment.READER_LIGHT || environment == GlassEnvironment.READER_DARK) &&
+            (role == GlassMaterialRole.Control || role == GlassMaterialRole.Capsule)
+        ) {
+            baseRecipe.copy(
+                lightBrightness = 0.22f,
+                lightContrast = 0.56f,
+                darkBrightness = -0.26f,
+                darkContrast = 0.44f,
+                compressAfterVibrancy = true,
+            )
+        } else {
+            baseRecipe
+        }.withQaOverride(qaGlassOverride(role, qa))
+        val recipe = if (effectiveCapability == GlassCapability.SOLID_FALLBACK &&
             roleRecipe.family != GlassOpticalFamily.FALLBACK
         ) {
             val plate = fallbackPlate
@@ -361,10 +389,17 @@ object GlassMaterialEngine {
         val pressed = interaction == GlassInteractionState.PRESSED ||
             interaction == GlassInteractionState.DRAGGING
         val idleSurfaceAlpha = if (dark) recipe.darkSurfaceAlpha else recipe.lightSurfaceAlpha
-        val surfaceAlpha = if (pressed) {
+        val interactionAlpha = if (pressed) {
             recipe.pressedSurfaceAlpha ?: (idleSurfaceAlpha + recipe.pressedSurfaceAlphaBoost)
         } else {
             idleSurfaceAlpha
+        }
+        val surfaceAlpha = when {
+            mode == GlassMode.Off -> 1f
+            mode == GlassMode.ReducedTransparency &&
+                role != GlassMaterialRole.DockLens && role != GlassMaterialRole.SelectionLens ->
+                interactionAlpha.coerceIn(0.94f, 0.98f)
+            else -> interactionAlpha.coerceIn(0f, 0.98f)
         }
         val highlightBoost = if (pressed && recipe.highlightWidth > 0.dp) recipe.pressedHighlightAlphaBoost else 0f
         val highlightAlpha = if (pressed && recipe.pressedHighlightAlpha != null) recipe.pressedHighlightAlpha else (
@@ -372,14 +407,14 @@ object GlassMaterialEngine {
             ) + highlightBoost
         val brightness = if (dark) recipe.darkBrightness else recipe.lightBrightness
         val muted = if (dark) recipe.darkContentMutedAlpha else recipe.lightContentMutedAlpha
-        val lensOn = recipe.lensEnabled && capability == GlassCapability.FULL_OPTICAL
-        val blur = if (capability == GlassCapability.SOLID_FALLBACK) 0.dp else recipe.blur
+        val lensOn = recipe.lensEnabled && effectiveCapability == GlassCapability.FULL_OPTICAL
+        val blur = if (effectiveCapability == GlassCapability.SOLID_FALLBACK) 0.dp else recipe.blur
         return GlassMaterialSpec(
             family = recipe.family,
             surfaceColor = (if (dark) {
                 if (pressed) recipe.pressedDarkTint ?: recipe.darkTint else recipe.darkTint
             } else recipe.lightTint).copy(
-                alpha = surfaceAlpha.coerceIn(0f, 0.98f),
+                alpha = surfaceAlpha,
             ),
             blur = blur,
             lensEnabled = lensOn,
@@ -415,17 +450,18 @@ object GlassMaterialEngine {
             } else {
                 LightPressedContentOverlayAlpha
             },
-            vibrancy = recipe.vibrancy && capability != GlassCapability.SOLID_FALLBACK,
-            chromaticAberration = recipe.chromaticAberration && lensOn,
-            chromaticAberrationStrength = if (recipe.chromaticAberration && lensOn)
-                recipe.chromaticAberrationStrength else 0f,
-            innerShadow = if (pressed) {
-                recipe.pressedInnerShadow ?: recipe.innerShadow
-            } else {
-                recipe.innerShadow
+            vibrancy = recipe.vibrancy && effectiveCapability != GlassCapability.SOLID_FALLBACK,
+            chromaticAberration = recipe.chromaticAberration && lensOn && !dark &&
+                mode != GlassMode.ReducedTransparency,
+            libraryHighlight = recipe.libraryHighlight && lensOn,
+            libraryShadow = recipe.libraryShadow && lensOn,
+            innerShadow = when {
+                !lensOn -> 0.dp
+                pressed -> recipe.pressedInnerShadow ?: recipe.innerShadow
+                else -> recipe.innerShadow
             },
             environment = environment,
-            capability = capability,
+            capability = effectiveCapability,
             interaction = interaction,
             renderState = if (interaction == GlassInteractionState.IDLE ||
                 interaction == GlassInteractionState.HOVER
@@ -500,7 +536,7 @@ val LocalGlassBackdropHost = staticCompositionLocalOf<GlassBackdropHost?> { null
  * as a translucent plate with the same highlight and shadow.
  */
 @Composable
-fun Modifier.glassMaterial(
+internal fun Modifier.glassMaterial(
     role: GlassMaterialRole,
     shape: Shape,
     sampleBackdrop: Boolean = true,
@@ -510,8 +546,12 @@ fun Modifier.glassMaterial(
     exportBackdrop: LayerBackdrop? = null,
     layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
     interactionProgress: State<Float>? = null,
+    expandedRole: GlassMaterialRole? = null,
+    foregroundBackdrop: Backdrop? = null,
+    dockLensLayer: DockLensLayer? = null,
 ): Modifier {
     val environment = LocalGlassEnvironment.current
+    val mode = LocalGlassMode.current
     val host = LocalGlassBackdropHost.current
     val capability = GlassCapabilityProbe.forSurface(
         device = LocalGlassCapability.current,
@@ -528,22 +568,24 @@ fun Modifier.glassMaterial(
     // replacing the renderer's effect lambdas and invalidating its draw cache.
     // QA glass selection is a key so a QA switch re-resolves live; constant elsewhere.
     val qa = QaGlass.selection
-    val idleSpec = remember(role, environment, capability, interactionState, qa) {
+    val idleSpec = remember(role, environment, capability, interactionState, qa, mode) {
         GlassMaterialEngine.resolve(
             role = role,
             environment = environment,
             capability = capability,
             interaction = interactionState,
             qa = qa,
+            mode = mode,
         )
     }
-    val pressedSpec = remember(role, environment, capability, qa) {
+    val pressedSpec = remember(role, expandedRole, environment, capability, qa, mode) {
         GlassMaterialEngine.resolve(
-            role = role,
+            role = expandedRole ?: role,
             environment = environment,
             capability = capability,
-            interaction = GlassInteractionState.PRESSED,
+            interaction = if (expandedRole == null) GlassInteractionState.PRESSED else GlassInteractionState.EXPANDED,
             qa = qa,
+            mode = mode,
         )
     }
     val floatingControl = role == GlassMaterialRole.Control || role == GlassMaterialRole.Capsule
@@ -565,9 +607,8 @@ fun Modifier.glassMaterial(
         },
         label = "glassMaterialPress",
     )
-    // Reading the progress here keeps the temporary scale layer alive through
-    // the release spring. It does not replace the remembered effect modifier.
-    val pressLayerActive = pressed || kotlin.math.abs(pressProgress.value) > 0.001f
+    val moving = remember(pressProgress) { derivedStateOf { kotlin.math.abs(pressProgress.value) > 0.001f } }
+    val pressLayerActive = idleSpec.scale != pressedSpec.scale && (pressed || moving.value)
     val canSample = sampleBackdrop &&
         host != null &&
         capability != GlassCapability.SOLID_FALLBACK
@@ -594,6 +635,8 @@ fun Modifier.glassMaterial(
         sourceBackdrop = sourceBackdrop,
         exportBackdrop = exportBackdrop,
         layerBlock = layerBlock,
+        foregroundBackdrop = foregroundBackdrop,
+        dockLensLayer = dockLensLayer,
     )
 }
 
@@ -601,7 +644,7 @@ fun Modifier.glassMaterial(
  * Draw before the plate's clip so the complete rounded silhouette can cast outward.
  */
 internal fun Modifier.frostShadow(shape: Shape, spec: GlassMaterialSpec): Modifier =
-    dropShadow(
+    if (spec.shadow <= 0.dp) this else dropShadow(
         shape = shape,
         shadow = Shadow(
             radius = spec.shadow,
@@ -670,6 +713,8 @@ private fun drawGlassMaterial(
     sourceBackdrop: Backdrop? = null,
     exportBackdrop: LayerBackdrop? = null,
     layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
+    foregroundBackdrop: Backdrop? = null,
+    dockLensLayer: DockLensLayer? = null,
 ): Modifier {
     val density = LocalDensity.current
     // An explicit processed source replaces the page source. Adding raw page
@@ -682,22 +727,27 @@ private fun drawGlassMaterial(
     require(exportedBackdrop == null || exportedBackdrop !== backdrop) {
         "A glass surface cannot export into its own sampling source"
     }
-    val blurPx = with(density) { idleSpec.blur.toPx() }
-    val lensHeightPx = with(density) { idleSpec.lensHeight.toPx() }
-    val lensAmountPx = with(density) { idleSpec.lensAmount.toPx() }
-    val pressedLensHeightPx = with(density) { pressedSpec.lensHeight.toPx() }
-    val pressedLensAmountPx = with(density) { pressedSpec.lensAmount.toPx() }
-    val lensEnabled = idleSpec.lensEnabled &&
-        supportsGlassLens(shape) &&
+    val dispersionLimit = if (idleSpec.chromaticAberration) {
+        val window = LocalWindowInfo.current.containerSize
+        window.width.toFloat() * window.height * 0.30f
+    } else 0f
+    val opticsChange = idleSpec.blur != pressedSpec.blur ||
+        idleSpec.lensHeight != pressedSpec.lensHeight || idleSpec.lensAmount != pressedSpec.lensAmount
+    val softenedCapsule = role == GlassMaterialRole.Capsule &&
+        idleSpec.capability == GlassCapability.FULL_OPTICAL &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val innerShadowEnabled = idleSpec.innerShadow > 0.dp || pressedSpec.innerShadow > 0.dp
+    val paintSurface = dockLensLayer != DockLensLayer.Page
+    val projectingRail = dockLensLayer == DockLensLayer.Rail
+    val overlayCoordinates = if (foregroundBackdrop != null) {
+        remember { mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy()) }
+    } else null
 
     // drawBackdrop owns one GraphicsLayer per modifier node and releases it on
     // detach. Remembering the complete modifier keeps that node and its
     // RenderEffect alive across idle recompositions. A real material/state or
     // geometry change updates the node once; detach releases its owned layers.
     val resourceModifier = remember(
-        role,
         backdrop,
         exportedBackdrop,
         shape,
@@ -706,19 +756,25 @@ private fun drawGlassMaterial(
         pressProgress,
         pressLayerActive,
         density,
-        blurPx,
-        lensHeightPx,
-        lensAmountPx,
-        pressedLensHeightPx,
-        pressedLensAmountPx,
-        lensEnabled,
-        innerShadowEnabled,
+        role,
+        dispersionLimit,
         layerBlock,
+        foregroundBackdrop,
+        dockLensLayer,
+        overlayCoordinates,
     ) {
-        Modifier.frostShadow(shape, idleSpec).drawBackdrop(
+        val shadowModifier = if (!paintSurface || idleSpec.libraryShadow) Modifier else Modifier.frostShadow(shape, idleSpec)
+        shadowModifier.drawBackdrop(
             backdrop = backdrop,
             shape = { shape },
-            effects = {
+            effects = effects@{
+                // Backdrop observes effects on attach, before its first draw
+                // supplies a size. Subscribe to moving endpoints at that point.
+                val progress = if (opticsChange) pressProgress.value.coerceIn(0f, 1f) else 0f
+                if (!size.isSpecified || size.isEmpty()) return@effects
+                val shortEdge = size.minDimension
+                val referenceDp = if (role == GlassMaterialRole.DockLens) 48f else 56f
+                val opticalScale = glassOpticalScale(shortEdge.toDp().value, referenceDp)
                 // Kyant LiquidBottomTabs does not lift, crush, or oversaturate
                 // the sampled backdrop. Skip identity colorControls.
                 val colorStep = glassColorStep(idleSpec)
@@ -739,43 +795,31 @@ private fun drawGlassMaterial(
                     )
                     if (idleSpec.vibrancy) vibrancy()
                 }
-                blur(blurPx)
-                if (lensEnabled) {
-                    val progress = pressProgress.value.coerceIn(0f, 1f)
-                    val refractionHeight = lerpFloat(lensHeightPx, pressedLensHeightPx, progress)
-                    val refractionAmount = lerpFloat(lensAmountPx, pressedLensAmountPx, progress)
-                    if (refractionHeight > 0f || refractionAmount > 0f) {
-                        if (role == GlassMaterialRole.DockLens) {
-                            dockRefraction(refractionHeight, refractionAmount,
-                                idleSpec.chromaticAberrationStrength)
-                        } else {
-                            val precedingEffect = renderEffect
-                            lens(
-                                refractionHeight = refractionHeight,
-                                refractionAmount = refractionAmount,
-                                depthEffect = idleSpec.depthEffect,
-                                chromaticAberration = idleSpec.chromaticAberration,
-                            )
-                            if (idleSpec.chromaticAberration) {
-                                // Backdrop 2.0 lens() creates this cached shader
-                                // above but hardcodes its dispersion uniform to 1.
-                                // Reuse that same shader and its SDF/refraction;
-                                // no second pass or decorative rainbow overlay.
-                                val shader = obtainRuntimeShader("RefractionWithDispersion", "")
-                                shader.setFloatUniform("chromaticAberration", idleSpec.chromaticAberrationStrength)
-                                // Android snapshots uniforms when constructing an
-                                // effect. Replace lens()'s effect after setting the
-                                // strength, retaining the preceding blur/color chain.
-                                val opticalEffect = android.graphics.RenderEffect.createRuntimeShaderEffect(
-                                    shader.asAndroidRuntimeShader(), "content")
-                                renderEffect = (if (precedingEffect != null)
-                                    android.graphics.RenderEffect.createChainEffect(
-                                        opticalEffect, precedingEffect.asAndroidRenderEffect())
-                                else opticalEffect).asComposeRenderEffect()
-                            }
-                        }
+                val blur = androidx.compose.ui.unit.lerp(idleSpec.blur, pressedSpec.blur, progress)
+                if (!projectingRail) blur((blur * opticalScale).coerceAtMost(GlassMaxBlur).toPx())
+                if (idleSpec.lensEnabled) {
+                    val useDispersion = idleSpec.chromaticAberration &&
+                        size.width * size.height <= dispersionLimit
+                    val amount = lerpFloat(idleSpec.lensAmount.toPx(), pressedSpec.lensAmount.toPx(), progress)
+                    // The projected rail is already blurred. Keep the second
+                    // ray displacement within its clearance from the outer rim.
+                    lens(
+                        refractionHeight = (lerpFloat(idleSpec.lensHeight.toPx(),
+                            pressedSpec.lensHeight.toPx(), progress) * opticalScale)
+                            .coerceAtMost(shortEdge / 2f),
+                        refractionAmount = (if (projectingRail) amount.coerceAtMost(4.dp.toPx() * progress)
+                            else amount) * opticalScale,
+                        depthEffect = idleSpec.depthEffect,
+                        chromaticAberration = useDispersion,
+                    )
+                }
+                if (softenedCapsule) {
+                    // Fade the sampled blur toward the lower edge of the pill.
+                    // The tint and sharp foreground are composed after the effect.
+                    runtimeShaderEffect("ReaderCapsuleBlurFade", CapsuleBlurFade, "content") {
+                        setFloatUniform("top", padding)
+                        setFloatUniform("height", size.height)
                     }
-
                 }
             },
             // Backdrop applies the inverse of this transform while sampling.
@@ -793,41 +837,85 @@ private fun drawGlassMaterial(
             } else {
                 null
             },
-            highlight = if (idleSpec.highlightWidth > 0.dp) ({
-                val progress = pressProgress.value.coerceIn(0f, 1f)
-                Highlight.Default.copy(
-                    width = with(density) { ReaderUiHairlinePx.toDp() },
-                    alpha = idleSpec.highlightColor.alpha +
-                        (pressedSpec.highlightColor.alpha - idleSpec.highlightColor.alpha) * progress,
-                )
-            }) else null,
-            // Use the explicit Compose drop shadow; avoid the library's offscreen
-            // BlurMaskFilter + Clear shadow mask on the hardware canvas.
-            shadow = null,
+            highlight = when {
+                !paintSurface -> null
+                idleSpec.libraryHighlight -> ({
+                    Highlight.Default.copy(alpha = pressProgress.value.coerceIn(0f, 1f))
+                })
+                idleSpec.highlightWidth > 0.dp -> ({
+                    val progress = pressProgress.value.coerceIn(0f, 1f)
+                    val rim = if (idleSpec.capability == GlassCapability.FULL_OPTICAL) {
+                        Highlight.Default
+                    } else {
+                        Highlight.Plain
+                    }
+                    rim.copy(
+                        width = with(density) { ReaderUiHairlinePx.toDp() },
+                        alpha = idleSpec.highlightColor.alpha +
+                            (pressedSpec.highlightColor.alpha - idleSpec.highlightColor.alpha) * progress,
+                    )
+                })
+                else -> null
+            },
+            shadow = if (idleSpec.libraryShadow && paintSurface) {
+                {
+                    if (role == GlassMaterialRole.Dock) LibraryShadow.Default
+                    else LibraryShadow.Default.copy(alpha = pressProgress.value.coerceIn(0f, 1f))
+                }
+            } else {
+                null
+            },
             innerShadow = if (innerShadowEnabled) {
                 {
                     val progress = pressProgress.value.coerceIn(0f, 1f)
-                    InnerShadow(
+                    InnerShadow.Default.copy(
                         radius = androidx.compose.ui.unit.lerp(
                             idleSpec.innerShadow,
                             pressedSpec.innerShadow,
                             progress,
                         ),
-                        alpha = progress,
+                        alpha = if (idleSpec.innerShadow > 0.dp) 1f else progress,
                     )
                 }
             } else {
                 null
             },
             exportedBackdrop = exportedBackdrop,
-            onDrawSurface = {
-                val progress = pressProgress.value.coerceIn(0f, 1f)
-                drawRect(lerp(idleSpec.surfaceColor, pressedSpec.surfaceColor, progress))
-            },
+            onDrawSurface = if (paintSurface) {
+                {
+                    val progress = pressProgress.value.coerceIn(0f, 1f)
+                    drawRect(lerp(idleSpec.surfaceColor, pressedSpec.surfaceColor, progress))
+                }
+            } else null,
+            onDrawFront = if (foregroundBackdrop != null && overlayCoordinates != null) {
+                {
+                    val coordinates = overlayCoordinates.value
+                    if (coordinates?.isAttached == true) {
+                        val density = this
+                        with(foregroundBackdrop) {
+                            drawBackdrop(density, coordinates, layerBlock)
+                        }
+                    }
+                }
+            } else null,
         )
     }
-    return modifier.then(resourceModifier)
+    val overlayPosition = if (overlayCoordinates == null) Modifier else {
+        Modifier.onGloballyPositioned { overlayCoordinates.value = it }
+    }
+    return modifier.then(resourceModifier).then(overlayPosition)
 }
+
+private const val CapsuleBlurFade = """
+    uniform shader content;
+    uniform float top;
+    uniform float height;
+
+    half4 main(float2 coord) {
+        float fade = smoothstep(0.5, 1.0, (coord.y - top) / height);
+        return content.eval(coord) * (1.0 - 0.15 * fade);
+    }
+"""
 
 /** Whether colorControls runs; identity brightness / contrast / saturation is skipped. */
 internal fun glassColorStep(spec: GlassMaterialSpec): Boolean =

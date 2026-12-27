@@ -61,6 +61,8 @@ data class QaGlassSelection(
     val unifiedBlur: QaUnifiedBlur = QaUnifiedBlur.B4,
     /** 档 3 only. */
     val compressOrder: QaCompressOrder = QaCompressOrder.VIBRANCY_FIRST,
+    /** Transient switch used by the physical-device dock comparison fixture. */
+    val fourDpDockComparison: Boolean = false,
 )
 
 /** Whether PDF pages are inverted. Outside QA the selection is always default -> theme only. */
@@ -194,6 +196,9 @@ object QaGlassText {
 
 /** Pure mapping from the spec. Null = production recipe for this role. */
 fun qaGlassOverride(role: GlassMaterialRole, selection: QaGlassSelection): QaGlassOverride? {
+    if (selection.fourDpDockComparison && role == GlassMaterialRole.Dock) {
+        return QaGlassOverride(blur = 4.dp)
+    }
     val floating = role == GlassMaterialRole.Control ||
         role == GlassMaterialRole.Capsule ||
         role == GlassMaterialRole.Dock

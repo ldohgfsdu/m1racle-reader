@@ -77,6 +77,12 @@ data class DocumentEntity(
     val isEpub: Boolean
         get() = type == DocumentType.EPUB
 
+    // Providers often label .md as text/plain. Only standalone TXT opts in to paging.
+    val isPlainText: Boolean
+        get() = type == DocumentType.MARKDOWN &&
+            displayName.trim().ifEmpty { uri.substringBefore('?').substringAfterLast('/') }
+                .endsWith(".txt", ignoreCase = true)
+
     val isMarkdownPackage: Boolean
         get() = type == DocumentType.MARKDOWN_PACKAGE
 }

@@ -1,12 +1,12 @@
 # M1racle Reader
 
-现行范围以 `docs/PRODUCT_SCOPE_20261115.md` 为准（只读 PDF；Markdown、EPUB 与教材包已退出）。当前版本与验证状态只看 `docs/CURRENT_STATUS.md`。
+现行范围以 `docs/PRODUCT_SCOPE_20261115.md` 为准。当前版本与验证状态只看 `docs/CURRENT_STATUS.md`。
 
-Android 本地优先 PDF 阅读器。
+Android 本地优先文档阅读器。
 
 ## Scope
 
-本地 PDF 阅读、书签、高亮与批注，PDF 拆分与章节导出。Markdown、EPUB 与 ZIP 教材包已退役；PDF 正文编辑冻结。保留文档标题与标注搜索；书内全文搜索尚未实现，云同步与账号不在范围内。
+本地 PDF 阅读、书签、高亮与批注，PDF 拆分与章节导出。支持 Markdown、TXT、EPUB 和 ZIP 教材包阅读，独立文本支持当前页编辑。PDF 正文编辑冻结。支持文档标题、标注及 PDF 正文搜索。正文搜索使用 PDF 文本层。云同步与账号不在范围内。
 
 - No INTERNET permission
 - No ads / analytics / accounts / cloud sync

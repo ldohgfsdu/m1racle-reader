@@ -105,7 +105,7 @@ class HomeLayoutContractTest {
         val dock = ProductionSource.text("com/m1racle/reader/ui/hub/GlassDock.kt")
         // The approved rounded plus is drawn once, with two strokes, rather
         // than the previous Material icon. Keep its action and accessibility.
-        val importAction = dock.substring(dock.indexOf("private fun androidx.compose.foundation.layout.RowScope.DockImportAction("),
+        val importAction = dock.substring(dock.indexOf("private fun DockImportAction("),
             dock.indexOf("private fun DockTabVisual("))
         assertTrue(importAction.contains("Canvas(Modifier.size(24.dp).semantics { contentDescription = description })"))
         assertEquals(2, Regex("drawLine\\(").findAll(importAction).count())
@@ -188,8 +188,7 @@ class HomeLayoutContractTest {
         val outlinedIcons = Regex("leadingIcon\\s*=\\s*\\{ Icon\\(Icons\\.Outlined\\.").findAll(source).count()
         val divider = source.indexOf("HorizontalDivider(")
         val remove = source.indexOf("Icons.Outlined.RemoveCircleOutline")
-        // Four actions remain after "编辑正文" retired with the Markdown reader.
-        return outlinedIcons >= 4 && divider >= 0 && remove > divider
+        return outlinedIcons >= 5 && divider >= 0 && remove > divider
     }
 
     private fun homeSource(): String = source("ui/home/HomeScreen.kt")

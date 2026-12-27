@@ -583,7 +583,7 @@ private fun OutlineRow(node: OutlineNode, checked: Boolean, onToggle: () -> Unit
             .fillMaxWidth()
             .heightIn(min = 42.dp)
             .clickable(onClick = onToggle)
-            .padding(start = ((node.depth - 1) * 12).dp),
+            .padding(start = ((node.depth - 1) * 24).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(
@@ -599,7 +599,7 @@ private fun OutlineRow(node: OutlineNode, checked: Boolean, onToggle: () -> Unit
             text = node.title,
             modifier = Modifier.weight(1f),
             fontSize = 12.sp,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             color = if (checked) Palette.textPrimary else Palette.textSecondary,
         )
@@ -652,6 +652,41 @@ private fun OutputCard(
                 )
             }
             Text("›", fontSize = 22.sp, color = Palette.textTertiary)
+        }
+
+        Spacer(Modifier.height(10.dp))
+        InnerRow {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .border(1.4.dp, Palette.textSecondary, RoundedCornerShape(7.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("#", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Palette.textSecondary)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("文件名前加序号", fontSize = 13.sp, color = Palette.textPrimary)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = if (state.numberFiles) {
+                        "01_、02_… 按页码排；文件夹里按名称排序就是阅读顺序"
+                    } else {
+                        "只用章节名；并发完成先后不同，文件夹里会乱序"
+                    },
+                    fontSize = 11.sp,
+                    color = Palette.textTertiary,
+                )
+            }
+            Switch(
+                checked = state.numberFiles,
+                onCheckedChange = vm::setNumberFiles,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Palette.onAccent,
+                    checkedTrackColor = Palette.accent,
+                ),
+            )
         }
 
         Spacer(Modifier.height(10.dp))
@@ -890,7 +925,7 @@ private fun PreviewRow(part: SplitPart) {
             modifier = Modifier.weight(1f),
             fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             color = Palette.textSecondary,
         )

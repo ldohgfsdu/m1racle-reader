@@ -9,8 +9,8 @@ plugins {
 // Standalone PDF range-splitting tool. No Reader modules are on the compile
 // classpath: EPUB, notes, bookmarks, Room and the reader chrome are all absent.
 // Public version identity is explicit; never derived from Git.
-val toolVersionCode = 2
-val toolVersionName = "1.0.0-verify"
+val toolVersionCode = 12
+val toolVersionName = "1.2.4-outline-name"
 
 val releaseSigningEnvironmentNames = listOf(
     "M1RACLE_RELEASE_STORE_FILE",
@@ -32,6 +32,10 @@ val injectedReleaseStoreFile = releaseSigningEnvironment.getValue("M1RACLE_RELEA
     ?.let { if (it.isAbsolute) it else rootProject.file(it.path) }
 
 android {
+    sourceSets.named("main") {
+        kotlin.directories.add(rootProject.file("shared/pdf-structure/src/main/kotlin").absolutePath)
+    }
+
     namespace = "com.m1racle.reader.pdfsplit"
     compileSdk = 37
     buildToolsVersion = "36.0.0"

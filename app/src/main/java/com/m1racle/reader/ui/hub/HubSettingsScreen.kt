@@ -3,6 +3,7 @@ package com.m1racle.reader.ui.hub
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -15,18 +16,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.FontDownload
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +52,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,8 +61,10 @@ import androidx.compose.ui.unit.dp
 import com.m1racle.reader.BuildConfig
 import com.m1racle.reader.M1racleReaderApplication
 import com.m1racle.reader.R
+import com.m1racle.reader.data.settings.GlassMode
 import com.m1racle.reader.data.settings.ReaderSettings
 import com.m1racle.reader.ui.home.HomeDesignTokens
+import com.m1racle.reader.ui.material.GlassAlertDialog
 import com.m1racle.reader.ui.theme.M1racleReaderTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -73,6 +82,7 @@ fun HubSettingsScreen(
     val scope = rememberCoroutineScope()
     var comparingMaterials by rememberSaveable { mutableStateOf(false) }
     var appearance by rememberSaveable { mutableStateOf(false) }
+    var choosingGlassMode by rememberSaveable { mutableStateOf(false) }
     var privacy by rememberSaveable { mutableStateOf(false) }
     var about by rememberSaveable { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
@@ -122,8 +132,10 @@ fun HubSettingsScreen(
                         Spacer(Modifier.height(brand.collapseDistance))
                         SettingsSections(
                             repositoryAvailable = repository != null,
+                            glassMode = settings.glassMode,
                             onOpenDocumentTools = onOpenDocumentTools,
                             onAppearance = { appearance = true },
+                            onGlassMode = { choosingGlassMode = true },
                             onPrivacy = { privacy = true },
                             onAbout = { about = true },
                             onCompareMaterials = { comparingMaterials = true },
@@ -151,6 +163,16 @@ fun HubSettingsScreen(
             onDismiss = { appearance = false },
         )
     }
+    if (choosingGlassMode && repository != null) {
+        GlassModeDialog(
+            selected = settings.glassMode,
+            onSelect = { mode ->
+                choosingGlassMode = false
+                update { repository.updateGlassMode(mode) }
+            },
+            onDismiss = { choosingGlassMode = false },
+        )
+    }
     if (privacy) {
         SettingsInformation(
             "数据与隐私",
@@ -161,7 +183,7 @@ fun HubSettingsScreen(
         SettingsInformation(
             "关于 Reader",
             "M1racle Reader\n版本 ${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）\n\n" +
-                "支持 PDF。",
+                "支持 PDF、Markdown、TXT、EPUB 和 ZIP 教材包。",
         ) { about = false }
     }
     saveError?.let { SettingsInformation("设置未保存", it) { saveError = null } }
@@ -170,18 +192,32 @@ fun HubSettingsScreen(
 @Composable
 private fun SettingsSections(
     repositoryAvailable: Boolean,
+    glassMode: GlassMode,
     onOpenDocumentTools: (() -> Unit)?,
     onAppearance: () -> Unit,
+    onGlassMode: () -> Unit,
     onPrivacy: () -> Unit,
     onAbout: () -> Unit,
     onCompareMaterials: () -> Unit,
 ) {
     SettingsSection("阅读") {
+        com.m1racle.reader.ui.components.ReaderFontPicker(entry = { name, open ->
+            SettingsRow(Icons.Outlined.FontDownload, "阅读字体", name ?: "默认字体", onClick = open)
+        })
+        SettingsDivider()
         SettingsRow(
             Icons.Outlined.Tune,
             "阅读显示",
             enabled = repositoryAvailable,
             onClick = onAppearance,
+        )
+        SettingsDivider()
+        SettingsRow(
+            Icons.Outlined.Layers,
+            stringResource(R.string.glass_mode_title),
+            subtitle = glassModeLabel(glassMode),
+            enabled = repositoryAvailable,
+            onClick = onGlassMode,
         )
     }
     Spacer(Modifier.height(24.dp))
@@ -213,6 +249,45 @@ private fun SettingsSections(
         Spacer(Modifier.height(12.dp))
         QaGlassVariantSettings()
     }
+}
+
+@Composable
+private fun glassModeLabel(mode: GlassMode): String = stringResource(
+    when (mode) {
+        GlassMode.Auto -> R.string.glass_mode_auto
+        GlassMode.ReducedTransparency -> R.string.glass_mode_reduced_transparency
+        GlassMode.BlurOnly -> R.string.glass_mode_blur_only
+        GlassMode.Off -> R.string.glass_mode_off
+    },
+)
+
+@Composable
+private fun GlassModeDialog(
+    selected: GlassMode,
+    onSelect: (GlassMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    GlassAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.glass_mode_title)) },
+        text = {
+            Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+                for (mode in GlassMode.entries) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(mode == selected, role = Role.RadioButton, onClick = { onSelect(mode) }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = mode == selected, onClick = null)
+                        Text(glassModeLabel(mode), Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.external_open_cancel)) }
+        },
+    )
 }
 
 @Composable

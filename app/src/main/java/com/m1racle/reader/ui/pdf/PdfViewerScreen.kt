@@ -1,5 +1,10 @@
 package com.m1racle.reader.ui.pdf
 
+import com.m1racle.reader.ui.reader.ReaderPageTurnSpec
+import com.m1racle.reader.ui.reader.ReaderPaperProgress
+import com.m1racle.reader.ui.reader.readerPaper
+import com.m1racle.reader.ui.epub.epubPageTurnLayer
+import com.m1racle.reader.ui.epub.rememberEpubDeviceCorners
 import com.m1racle.reader.ui.components.readerHairlineBorder
 import com.m1racle.reader.design.RadixColors
 import android.util.Log
@@ -32,6 +37,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -40,20 +46,26 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -86,6 +98,7 @@ import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -145,7 +158,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -669,6 +681,17 @@ fun PdfViewerScreen(
         }
 
         is PdfViewerUiState.Ready -> {
+            var findTextVisible by remember(state.document.id) { mutableStateOf(false) }
+            if (findTextVisible) {
+                PdfFindTextDialog(
+                    find = viewModel::findText,
+                    onPageSelected = { pageIndex ->
+                        findTextVisible = false
+                        viewModel.goToPage(pageIndex)
+                    },
+                    onDismiss = { findTextVisible = false },
+                )
+            }
             val printNum = state.printPageNumber
             val printLabel = when {
                 printNum == null -> stringResource(R.string.pdf_print_unset)
@@ -876,6 +899,7 @@ fun PdfViewerScreen(
                 capsuleData = capsuleData,
                 onBack = onBack,
                 onFileInformation = { fileInformationVisible = true },
+                onToggleInvertPages = viewModel::toggleInvertPages,
                 onCapsuleToggle = toggleCapsule,
                 chromeLevel = chromeLevel,
                 capsuleExpanded = capsuleExpanded,
@@ -894,7 +918,10 @@ fun PdfViewerScreen(
                 onMenuToggle = openPdfMenu,
                 onMenuDismiss = requestClosePdfMenu,
                 onSubmenuChange = switchPdfMenuSubmenu,
-                onOpenChild = { target -> moreState = ReaderMoreStateMachine.onOpenChild(moreState, target) },
+                onOpenChild = { target ->
+                    capsuleExpanded = false
+                    moreState = ReaderMoreStateMachine.onOpenChild(moreState, target)
+                },
                 childClosing = childClosing,
                 onChildCollapsed = onChildCollapsed,
                 onPreparingLayoutReady = { target ->
@@ -991,14 +1018,12 @@ fun PdfViewerScreen(
                     ),
                 ),
                 plainMenuItems = listOfNotNull(
+                    PdfChromeMenuItem(
+                        icon = Icons.Outlined.Search,
+                        label = stringResource(R.string.pdf_find_text),
+                        onClick = { findTextVisible = true },
+                    ),
                     PdfChromeMenuItem(icon = Icons.Outlined.Info, label = "文件信息与导出", onClick = { fileInformationVisible = true }),
-                    onEditBody?.let { edit ->
-                        PdfChromeMenuItem(
-                            icon = Icons.Outlined.Edit,
-                            label = "编辑正文",
-                            onClick = { viewModel.flushProgress(); edit(state.pageIndex) },
-                        )
-                    },
                     // Four advanced entries — each opens nested child from its own row.
                     PdfChromeMenuItem(
                         childState = ReaderMoreState.CHILD_PAGE_MAPPING,
@@ -1083,17 +1108,17 @@ fun PdfViewerScreen(
                 ),
                 readingModeOptions = listOf(
                     PdfChromeMenuOption(
-                        label = stringResource(R.string.pdf_reading_mode_continuous),
-                        selected = state.readingMode == PdfReadingMode.VERTICAL_CONTINUOUS,
-                        onClick = {
-                            viewModel.setReadingMode(PdfReadingMode.VERTICAL_CONTINUOUS)
-                        },
-                    ),
-                    PdfChromeMenuOption(
                         label = stringResource(R.string.pdf_reading_mode_horizontal),
                         selected = state.readingMode == PdfReadingMode.HORIZONTAL_PAGED,
                         onClick = {
                             viewModel.setReadingMode(PdfReadingMode.HORIZONTAL_PAGED)
+                        },
+                    ),
+                    PdfChromeMenuOption(
+                        label = stringResource(R.string.pdf_reading_mode_continuous),
+                        selected = state.readingMode == PdfReadingMode.VERTICAL_CONTINUOUS,
+                        onClick = {
+                            viewModel.setReadingMode(PdfReadingMode.VERTICAL_CONTINUOUS)
                         },
                     ),
                 ),
@@ -1269,7 +1294,12 @@ fun PdfViewerScreen(
                                 onNext = viewModel::goToNextPage,
                                 onPageLabelClick = toggleCapsule,
                                 onViewportWidthPx = viewModel::onViewportWidth,
-                                onPageChanged = viewModel::onHorizontalPageSettled,
+                                onPageChanged = { page ->
+                                    if (!menuActive && chromeLevel == PdfChromeLevel.FULL) {
+                                        applyChromeChange(chromeStateMachine.onCenterTap())
+                                    }
+                                    viewModel.onHorizontalPageSettled(page)
+                                },
                                 onZoomScaleSettled = viewModel::onZoomScaleSettled,
                                 onViewportSessionSettled = viewModel::commitViewportSession,
                                 onViewportSessionPreview = viewModel::previewViewportSession,
@@ -1515,9 +1545,11 @@ private fun pdfStatusBarVisiblePx(view: android.view.View): Int {
     return insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top
 }
 
+private val PdfChromeMaxWidth = 560.dp
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PdfChrome(
+internal fun PdfChrome(
     capsuleData: PdfCapsuleData,
     onBack: () -> Unit,
     /** Capsule tap: toggle the anchored jump card (never changes chrome levels). */
@@ -1539,6 +1571,7 @@ private fun PdfChrome(
     onMenuDismiss: () -> Unit = {},
     onSubmenuChange: (ReaderMoreState) -> Unit = {},
     onOpenChild: (ReaderMoreState) -> Unit = {},
+    onToggleInvertPages: () -> Unit = {},
     /** Advanced reverse-morph phase: the state STAYS ADVANCED_* while the
      *  Foreground Advanced Card collapses back to its own source row; the
      *  host fires [onChildCollapsed] when the morph completes. */
@@ -1565,6 +1598,15 @@ private fun PdfChrome(
     val capsuleVisible = chromeLevel == PdfChromeLevel.FULL
     val edgeButtonsVisible = chromeLevel == PdfChromeLevel.FULL ||
         chromeLevel == PdfChromeLevel.BUTTONS_ONLY
+    val menuActiveLayer = menuExpanded || menuClosing
+    val backVisibility = rememberPdfChromeVisibility(edgeButtonsVisible)
+    val moreVisibility = rememberPdfChromeVisibility(edgeButtonsVisible || menuActiveLayer)
+    val capsuleVisibility = rememberPdfChromeVisibility(capsuleVisible && !menuActiveLayer)
+    // Keep the source through the exit animation, then stop recording PDF draws.
+    val captureChrome = !systemCapturing &&
+        (backVisibility.currentState || !backVisibility.isIdle ||
+            moreVisibility.currentState || !moreVisibility.isIdle ||
+            capsuleVisibility.currentState || !capsuleVisibility.isIdle)
 
     // Liquid-only chrome: stable root capture and menu export.
     // Parent exportedBackdrop → Child samples export (glass-on-glass CORRECT).
@@ -1606,31 +1648,39 @@ private fun PdfChrome(
         GlassBackdropSource(
             backdrop = rootBackdrop,
             modifier = Modifier.fillMaxSize(),
+            enabled = captureChrome,
         ) {
             content()
         }
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (systemCapturing) 0f else 1f }) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize()
+                .windowInsetsPadding(
+                    WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Horizontal),
+                )
+                .graphicsLayer { alpha = if (systemCapturing) 0f else 1f },
+        ) {
         // ── Three independent, position-stable anchors (Box overlay) ──────────
-        // The round buttons are FIXED screen anchors: left = TopStart, right =
-        // TopEnd, fixed margins and sizes. The capsule is an independent
-        // centered layer; hiding it (COMPACT) must NEVER re-layout or move the
+        // The buttons sit at the edges of the same centered control area.
+        // The capsule is independent and centered. Hiding it must never move the
         // buttons. Level changes only affect alpha/visibility/translationY.
         //
         // Top anchor uses the STABLE status-bar inset (statusBarsIgnoringVisibility):
         // immersive mode hides the system bar — which extends PdfContent, but must
         // never move the app chrome (no jump when the visible inset becomes 0).
         val chromeDensity = LocalDensity.current
-        val stableTopInsetDp = WindowInsets.statusBarsIgnoringVisibility
+        val stableTopInsetDp = WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout)
             .asPaddingValues()
             .calculateTopPadding()
-        val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-        // Capsule hard cap: <=52% of the screen AND leaves >=12dp clearance to
-        // each round button (12 margin + 44 slot + 12 gap per side). Never
-        // fillMaxWidth, never weight(1f).
-        val capsuleMaxWidthDp = minOf(
-            screenWidthDp - (12 + 44 + 12) * 2,
-            (screenWidthDp * 0.52f).toInt(),
-        ).coerceAtLeast(120)
+        val chromeWidth = maxWidth.coerceAtMost(PdfChromeMaxWidth)
+        val controlMargin = 8.dp
+        val chromeEdgePadding = (maxWidth - chromeWidth) / 2 + controlMargin
+        val controlClearance = controlMargin + pdfChromeControlSize(PdfChromeButtonSize) + 8.dp
+        val capsuleMaxWidth = minOf(chromeWidth * 0.52f, chromeWidth - controlClearance * 2)
+        val capsuleFits = capsuleMaxWidth >= 120.dp
+        LaunchedEffect(capsuleFits, capsuleExpanded) {
+            if (!capsuleFits && capsuleExpanded) onCapsuleDismiss()
+        }
 
         // ── Overlay contract ────────────────────────────────────────────────
         //   content = z0, chrome row (back / capsule / more circle) = z1,
@@ -1642,18 +1692,16 @@ private fun PdfChrome(
         // so nothing overlaps). Advanced tasks (page mapping / TOC / thumbs /
         // export) open anchored children rendered above Main — no BottomSheet,
         // no secondary window, no handoff.
-        val chromeRowTopDp = stableTopInsetDp + 8.dp
-        val screenHeightDpFull = LocalConfiguration.current.screenHeightDp.dp
+        val chromeRowTopDp = stableTopInsetDp + 4.dp
+        val windowHeight = maxHeight
         // IME-available height (0 while the keyboard is hidden): the form may
         // shrink/scroll into this space, but the window itself is
         // ADJUST_NOTHING, so the chrome never moves and the PDF viewport is
         // never resized by the keyboard.
         val imeBottomPx = WindowInsets.ime.getBottom(chromeDensity)
-        val imeAvailableHeightDp = with(chromeDensity) {
-            LocalConfiguration.current.screenHeightDp.dp - imeBottomPx.toDp()
-        } - chromeRowTopDp
+        val imeAvailableHeightDp = with(chromeDensity) { windowHeight - imeBottomPx.toDp() } - chromeRowTopDp
         val viewportBottomRootPx = with(chromeDensity) {
-            screenHeightDpFull.toPx() - WindowInsets.navigationBars
+            windowHeight.toPx() - WindowInsets.navigationBars
                 .asPaddingValues()
                 .calculateBottomPadding()
                 .toPx()
@@ -1665,12 +1713,12 @@ private fun PdfChrome(
         // full-hide stage (or explicit entry) does.
         PdfChromeVisibility(
             role = GlassMaterialRole.Control,
-            visible = edgeButtonsVisible,
+            visibility = backVisibility,
             enter = fadeIn(M1racleMotion.normal),
             exit = fadeOut(M1racleMotion.normalIn),
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 20.dp, top = chromeRowTopDp)
+                .padding(start = chromeEdgePadding, top = chromeRowTopDp)
                 .zIndex(1f),
         ) {
             FloatingChromeButton(
@@ -1685,15 +1733,14 @@ private fun PdfChrome(
         // the circle grown leftward/downward, never a second surface). The
         // layer stays alive while the menu is active so the morph container
         // is never torn down mid-animation.
-        val menuActiveLayer = menuExpanded || menuClosing
         PdfChromeVisibility(
             role = GlassMaterialRole.Menu,
-            visible = edgeButtonsVisible || menuActiveLayer,
+            visibility = moreVisibility,
             enter = fadeIn(M1racleMotion.normal),
             exit = fadeOut(M1racleMotion.normalIn),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(end = 20.dp, top = chromeRowTopDp)
+                .padding(top = chromeRowTopDp)
                 .zIndex(1f),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -1710,7 +1757,7 @@ private fun PdfChrome(
                     )
                 }
                 val nestedMaxH = AdvancedChildLayoutSpec.maxHeightDp(
-                    windowHeightDp = screenHeightDpFull.value,
+                    windowHeightDp = windowHeight.value,
                     statusInsetDp = chromeRowTopDp.value,
                     navInsetDp = with(chromeDensity) {
                         WindowInsets.navigationBars
@@ -1734,12 +1781,20 @@ private fun PdfChrome(
                     plainMenuItems = plainMenuItems,
                     readingModeOptions = readingModeOptions,
                     topBarModeOptions = topBarModeOptions,
+                    // Inversion only acts on dark paper, so the row appears there only.
+                    invertPagesEnabled = if (com.m1racle.reader.ui.theme.LocalReaderDarkTheme.current) {
+                        com.m1racle.reader.ui.pdf.PdfPageInversion.enabled
+                    } else {
+                        null
+                    },
+                    onToggleInvertPages = onToggleInvertPages,
                     nestedData = nestedData,
                     nestedMaxHeightDp = nestedMaxH,
                     viewportBottomRoot = viewportBottomRootPx,
                     onPreparingLayoutReady = onPreparingLayoutReady,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
+                        .padding(end = chromeEdgePadding)
                         .zIndex(2f),
                 )
             }
@@ -1753,7 +1808,7 @@ private fun PdfChrome(
         // While the more menu is up (or morphing shut) the capsule RETRACTS
         // entirely (overlay behavior — chrome levels untouched, no re-layout);
         // it fades back in when the menu has fully closed.
-        Column(
+        if (capsuleFits) Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = chromeRowTopDp)
@@ -1762,7 +1817,7 @@ private fun PdfChrome(
         ) {
             PdfChromeVisibility(
                 role = GlassMaterialRole.Capsule,
-                visible = capsuleVisible && !menuActiveLayer,
+                visibility = capsuleVisibility,
                 enter = fadeIn(M1racleMotion.normal),
                 exit = fadeOut(M1racleMotion.normalIn),
             ) {
@@ -1770,7 +1825,7 @@ private fun PdfChrome(
                     data = capsuleData,
                     onClick = onCapsuleToggle,
                     onLongClick = onFileInformation,
-                    maxWidthDp = capsuleMaxWidthDp,
+                    maxWidth = capsuleMaxWidth,
                     expanded = capsuleExpanded && jumpCardParams != null,
                     jumpParams = jumpCardParams,
                     imeAvailableHeightDp = imeAvailableHeightDp,
@@ -1778,7 +1833,7 @@ private fun PdfChrome(
             }
         }
         // Outside-tap catcher while the jump card is open (no indication).
-        if (capsuleExpanded) {
+        if (capsuleFits && capsuleExpanded) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1796,23 +1851,19 @@ private fun PdfChrome(
     } // CompositionLocalProvider (backdrop host)
 }
 
-/**
- * X/iOS-style floating chrome button: 42dp circle, translucent surface + scrim
- * + hairline border + very light shadow. Backdrop blur is approximated with a
- * near-opaque translucent surface so page outlines remain faintly perceptible
- * while glyph strokes never read through behind the icon.
- */
+/** Both PDF buttons use the same circular footprint and the same vertical anchor. */
 @Composable
-private fun FloatingChromeButton(
+internal fun FloatingChromeButton(
     icon: ImageVector,
     contentDescription: String?,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     Box(
-        modifier = Modifier
-            .size(pdfChromeControlSize(48.dp))
+        modifier = modifier
+            .size(pdfChromeControlSize(PdfChromeButtonSize))
             .glassMaterial(
                 role = GlassMaterialRole.Control,
                 shape = CircleShape,
@@ -1846,7 +1897,7 @@ internal fun pdfChromePrimaryText(): Color =
 @Composable
 private fun pdfChromePageNumberText(): Color =
     qaPdfPageNumberText(QaGlass.selection.variant, LocalGlassEnvironment.current.isDark)
-        ?: MaterialTheme.colorScheme.onSurfaceVariant
+        ?: MaterialTheme.colorScheme.onSurface
 
 /**
  * Small frosted capsule: document title (maxLines=1, ellipsis) plus
@@ -1920,16 +1971,15 @@ private val CapsuleFlareRadiusDp = 16.dp
 private fun PdfInfoCapsule(
     data: PdfCapsuleData,
     onClick: (() -> Unit)?,
-    maxWidthDp: Int = 260,
+    maxWidth: Dp,
     expanded: Boolean = false,
     jumpParams: JumpCardParams? = null,
     imeAvailableHeightDp: Dp = Dp.Infinity,
     onLongClick: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val widthCap = maxWidthDp.dp
-    val collapsedWidth = 200.dp.coerceAtMost(widthCap)
-    val expandedWidth = 240.dp.coerceAtMost(widthCap)
+    val collapsedWidth = 200.dp.coerceAtMost(maxWidth)
+    val expandedWidth = 240.dp.coerceAtMost(maxWidth)
     val morph = remember { Animatable(if (expanded) 1f else 0f) }
     LaunchedEffect(expanded) {
         morph.animateTo(if (expanded) 1f else 0f, CapsuleMorphSpring)
@@ -1954,6 +2004,7 @@ private fun PdfInfoCapsule(
     // instead of the local radial highlight. Production keeps the local highlight.
     val wholeCapsulePress = QaGlass.selection.coolapk
     val capsulePressed by capsuleInteraction.collectIsPressedAsState()
+    val morphing = expanded || fraction > 0f
 
     Column(
         modifier = Modifier
@@ -1964,6 +2015,8 @@ private fun PdfInfoCapsule(
                 shape = shape,
                 pressed = wholeCapsulePress && capsulePressed,
                 interaction = expanded,
+                interactionProgress = if (morphing) morph.asState() else null,
+                expandedRole = GlassMaterialRole.ExpandedMenu.takeIf { morphing },
             )
             .onGloballyPositioned { coords ->
                 val bounds = coords.boundsInWindow()
@@ -2307,6 +2360,8 @@ internal fun PdfHorizontalPagedArea(
     var viewportSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val scheme = MaterialTheme.colorScheme
     val horizontalViewportBackground = M1racleReaderTheme.extra.pdfCanvas
+    val corners = rememberEpubDeviceCorners()
+    val darkPaper = com.m1racle.reader.ui.theme.LocalReaderDarkTheme.current
     val paperFilter = pdfPaperFilter()
     val viewConfig = LocalViewConfiguration.current
     val horizontalDensity = LocalDensity.current
@@ -2864,7 +2919,7 @@ internal fun PdfHorizontalPagedArea(
         }
         horizontalMotionJob = horizontalScope.launch {
             val animation = Animatable(pageStripOffsetPx)
-            animation.animateTo(targetOffset, animationSpec = spring()) {
+            animation.animateTo(targetOffset, animationSpec = ReaderPageTurnSpec) {
                 val width = viewportSize.width.toFloat().coerceAtLeast(1f)
                 val boundedValue = when (released.direction) {
                     HorizontalPageTransitionDirection.PREVIOUS -> value.coerceIn(0f, width)
@@ -2974,6 +3029,38 @@ internal fun PdfHorizontalPagedArea(
                 }
             }
             horizontalMotionJob = null
+        }
+    }
+
+    // Use the same interruptible strip for a short edge tap and a swipe. Wait for
+    // the double-tap window so zoom never commits a page or toggles the toolbar.
+    val latestBitmaps by rememberUpdatedState(state.pageBitmaps)
+    val latestToggle by rememberUpdatedState(onToggleChrome)
+    fun scheduleTap(page: Int, tap: PageTap, time: Long) {
+        val generation = horizontalGestureGeneration
+        horizontalScope.launch {
+            delay(viewConfig.doubleTapTimeoutMillis)
+            if (generation != horizontalGestureGeneration || time != lastTapTimeMs ||
+                activeHorizontalPage != page || horizontalPointerDown || pageTransition.active ||
+                currentTextSelectionGestureActive()) return@launch
+            val direction = when (tap) {
+                PageTap.NONE -> { latestToggle(); return@launch }
+                PageTap.PREVIOUS -> HorizontalPageTransitionDirection.PREVIOUS
+                PageTap.NEXT -> HorizontalPageTransitionDirection.NEXT
+            }
+            val forward = direction == HorizontalPageTransitionDirection.NEXT
+            val target = page + if (forward) 1 else -1
+            if (target !in 0 until state.pageCount) return@launch
+            if (latestBitmaps[target] == null) {
+                // Explicit navigation can fetch a missing base without animating blank paper.
+                if (forward) onNext() else onPrevious()
+                return@launch
+            }
+            pageTransition = PageStripTransition(generation, ZoomedPageTransitionPhase.EDGE_PREVIEW,
+                direction, target)
+            pageTransitionTargetSession = horizontalSession(page).copy(pageIndex = target)
+            val fling = platformFlingRunner.minimumFlingVelocityPxPerSecond.coerceAtLeast(1f)
+            settleZoomedPageTransition(page, if (forward) -fling else fling)
         }
     }
 
@@ -3478,11 +3565,7 @@ internal fun PdfHorizontalPagedArea(
                         lastTapTimeMs = now
                         lastTapPosition = lastPosition
                         val w = size.width.toFloat().coerceAtLeast(1f)
-                        when (ZoomPageOverlayMath.pageTap(lastPosition.x, w, false, scale)) {
-                            PageTap.PREVIOUS -> if (state.canGoPrevious) onPrevious() else Unit
-                            PageTap.NEXT -> if (state.canGoNext) onNext() else Unit
-                            PageTap.NONE -> onToggleChrome()
-                        }
+                        scheduleTap(page, ZoomPageOverlayMath.pageTap(lastPosition.x, w, pageTransition.active, scale), now)
                     }
                 }
             },
@@ -3546,15 +3629,18 @@ internal fun PdfHorizontalPagedArea(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationX = ThreePageStripPhysics.slotTranslationPx(
-                            role = slot.role,
-                            viewportWidthPx = viewportSize.width.toFloat(),
-                            stripOffsetPx = pageStripOffsetPx,
-                        )
-                    }
-                    .clipToBounds()
-                    .background(horizontalViewportBackground)
-                    .padding(top = with(horizontalDensity) { fittedPage.contentTopPx.toDp() }),
+                            translationX = ThreePageStripPhysics.slotTranslationPx(
+                                role = slot.role,
+                                viewportWidthPx = viewportSize.width.toFloat(),
+                                stripOffsetPx = pageStripOffsetPx,
+                            )
+                        }
+                        .readerPaper(page, corners, darkPaper, horizontalViewportBackground) { width ->
+                            val drag = -pageStripOffsetPx / viewportSize.width.coerceAtLeast(1)
+                            epubPageTurnLayer(page - activeHorizontalPage - drag, drag,
+                                activeHorizontalPage, activeHorizontalPage, width)
+                        }
+                        .padding(top = with(horizontalDensity) { fittedPage.contentTopPx.toDp() }),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 when {
@@ -3646,8 +3732,21 @@ internal fun PdfHorizontalPagedArea(
         }
         }
 
-        // Semi-transparent bottom overlay controls (not a fixed Scaffold bottom bar).
-        // Edge/center taps handled via detectTapGestures on the page (does not block pager swipe).
+        // Never paint the persistent counter over a PDF's own text or annotations.
+        val footerHeight = WindowInsets.navigationBars.getBottom(horizontalDensity) +
+            with(horizontalDensity) { MaterialTheme.typography.labelSmall.lineHeight.toPx() + 14.dp.toPx() }
+        val freeBelowPaper = viewportSize.height - activePointerLayout.contentTopPx - activePointerLayout.fittedHeightPx
+        if (scale <= ZoomPageOverlayMath.EXIT_SCALE && state.pageCount > 0 &&
+            freeBelowPaper >= footerHeight && pageStripOffsetPx == 0f
+        ) {
+            ReaderPaperProgress(
+                "第 ${activeHorizontalPage + 1} / ${state.pageCount} 页",
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    .padding(bottom = 8.dp)
+                    .background(horizontalViewportBackground.copy(alpha = .9f), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+            )
+        }
     }
 
 }

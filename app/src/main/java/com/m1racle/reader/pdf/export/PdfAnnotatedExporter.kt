@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.util.Log
 import com.m1racle.reader.pdf.PdfBoxRuntime
+import com.m1racle.reader.pdf.PdfPageRangeStructure
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
@@ -132,7 +133,9 @@ class PdfAnnotatedExporter(
 
                         throwIfExportCancelled(cancellation) { coroutineContext.isActive }
                         onState(ChapterExportState.WritingArchive)
-                        PdfImportedPageLinks.isolate(source, dest, plan.startPageIndex, destinationStart0 = 1)
+                        PdfPageRangeStructure.preserve(source, dest, plan.startPageIndex, destinationStart0 = 1) {
+                            throwIfExportCancelled(cancellation) { coroutineContext.isActive }
+                        }
                         dest.save(outPdf)
                     }
                 }

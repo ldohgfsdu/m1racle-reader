@@ -3,9 +3,11 @@ package com.m1racle.reader.ui.pdf
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
@@ -14,6 +16,10 @@ import com.m1racle.reader.ui.material.GlassMaterialEngine
 import com.m1racle.reader.ui.material.GlassMaterialRole
 import com.m1racle.reader.ui.theme.LocalReaderDarkTheme
 
+@Composable
+internal fun rememberPdfChromeVisibility(visible: Boolean): MutableTransitionState<Boolean> =
+    remember { MutableTransitionState(visible) }.apply { targetState = visible }
+
 /**
  * Alpha transitions allocate a rectangular offscreen buffer sized to the fading
  * node. Keep that node large enough for the drop shadow, and report the original
@@ -21,7 +27,7 @@ import com.m1racle.reader.ui.theme.LocalReaderDarkTheme
  */
 @Composable
 internal fun PdfChromeVisibility(
-    visible: Boolean,
+    visibility: MutableTransitionState<Boolean>,
     role: GlassMaterialRole,
     enter: EnterTransition,
     exit: ExitTransition,
@@ -47,7 +53,7 @@ internal fun PdfChromeVisibility(
         // the original footprint. Shrinking AnimatedVisibility itself clips the
         // offscreen alpha buffer back to the control rectangle.
         AnimatedVisibility(
-            visible = visible,
+            visibleState = visibility,
             enter = enter,
             exit = exit,
         ) {

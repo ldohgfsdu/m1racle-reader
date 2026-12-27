@@ -48,7 +48,7 @@ class GlassDockUiTest {
         val instances = java.util.concurrent.atomic.AtomicInteger()
         rule.setContent { DockTestTheme {
             OpticalDockTabs(selectedSlot = 0, onTabSelected = {}, containerHeight = 60.dp,
-                modifier = Modifier.width(360.dp).testTag("single-dock")) { _, _ ->
+                modifier = Modifier.width(360.dp).testTag("single-dock")) { _, _, _ ->
                 androidx.compose.runtime.DisposableEffect(Unit) {
                     instances.incrementAndGet()
                     onDispose { instances.decrementAndGet() }
@@ -67,7 +67,7 @@ class GlassDockUiTest {
         assertEquals(1, instances.get())
     }
 
-    @Test fun `drag follows velocity then release settles without a decorative rebound`() {
+    @Test fun `drag follows velocity then release settles on the pickup springs`() {
         rule.setContent { DockTestTheme { HubDockMotionProvider(HubDestination.HOME) {
             GlassDock(onImportDocument = {}, onSelect = {})
         } } }
@@ -92,14 +92,20 @@ class GlassDockUiTest {
                 stretched.height < rule.onNodeWithTag("dock-material", useUnmergedTree = true)
                     .fetchSemanticsNode().boundsInRoot.height)
             home.performTouchInput { cancel() }
-            // Deliver the held=false composition before timing its 250ms animation.
+            // The independent axis springs permit a small, bounded overshoot.
             rule.mainClock.advanceTimeByFrame()
-            repeat(17) {
+            var maximumWidth = held.width
+            repeat(50) {
                 rule.mainClock.advanceTimeByFrame()
-                assertTrue("release must not overshoot below the resting size",
-                    lens.fetchSemanticsNode().boundsInRoot.width >= rest.width - .5f)
+                val bounds = lens.fetchSemanticsNode().boundsInRoot
+                maximumWidth = maxOf(maximumWidth, bounds.width)
+                assertTrue("horizontal spring overshot by more than 4%",
+                    bounds.width <= rest.width * 1.04f)
+                assertTrue("vertical spring overshot by more than 2%",
+                    bounds.height <= rest.height * 1.02f)
             }
-            assertEquals("release must finish on the shared 250ms curve", rest,
+            assertTrue("the horizontal axis must rebound before settling", maximumWidth > rest.width + .5f)
+            assertEquals("release must settle on the resting geometry", rest,
                 lens.fetchSemanticsNode().boundsInRoot)
         } finally {
             rule.mainClock.autoAdvance = true
@@ -186,7 +192,7 @@ class GlassDockUiTest {
     }
 
     @Test
-    fun `held import action grows without importing and returns on cancellation`() {
+    fun `held import action compresses without importing and returns on cancellation`() {
         var imports = 0
         rule.setContent {
             DockTestTheme {
@@ -202,8 +208,8 @@ class GlassDockUiTest {
         action.performTouchInput { down(center); advanceEventTime(900) }
         rule.mainClock.advanceTimeBy(900)
         val held = icon.fetchSemanticsNode().boundsInRoot
-        assertEquals("subtle independent action expands four percent", resting.width * 1.04f, held.width, .5f)
-        assertTrue(action.fetchSemanticsNode().boundsInRoot.width <= touchBounds.width * 1.04f)
+        assertEquals("independent action compresses eight percent", resting.width * .92f, held.width, .5f)
+        assertTrue(action.fetchSemanticsNode().boundsInRoot.width <= touchBounds.width)
         rule.runOnIdle { assertEquals(0, imports) }
         action.performTouchInput { cancel() }
         rule.mainClock.advanceTimeBy(1200)
@@ -214,7 +220,7 @@ class GlassDockUiTest {
     }
 
     @Test
-    fun `central import action preserves the active tab and does not participate in tab dragging`() {
+    fun `trailing import action preserves the active tab and does not participate in tab dragging`() {
         var imports = 0
         val requested = mutableListOf<HubDestination>()
         rule.setContent {
@@ -264,7 +270,7 @@ class GlassDockUiTest {
     }
 
     @Test
-    fun `narrow unified dock retains all labels and central action with double system text`() {
+    fun `narrow unified dock retains all labels and trailing action with double system text`() {
         rule.setContent {
             val density = androidx.compose.ui.platform.LocalDensity.current
             CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
@@ -285,8 +291,7 @@ class GlassDockUiTest {
             assertTrue(text.left >= tab.left && text.right <= tab.right)
             assertTrue(text.top >= tab.top && text.bottom <= tab.bottom)
             assertTrue(tab.width >= 48f * rule.density.density)
-            if (index < 2) assertTrue(tab.right <= action.left + 1f)
-            else assertTrue(tab.left >= action.right - 1f)
+            assertTrue(tab.right < action.left)
         }
     }
 
@@ -310,7 +315,7 @@ class GlassDockUiTest {
             assertTrue(tab.height >= 48f * rule.density.density)
         }
     }
-    @Test fun `upstream rail grows follows drag and lens protrudes without moving hit targets`() {
+    @Test fun `soft rail follows drag and the selection stays inset without moving hit targets`() {
         rule.setContent { DockTestTheme { HubDockMotionProvider(HubDestination.HOME) {
             GlassDock(onImportDocument = {}, onSelect = {})
         } } }
@@ -322,10 +327,9 @@ class GlassDockUiTest {
         rule.mainClock.advanceTimeBy(800)
         val liftedRail = rail.fetchSemanticsNode().boundsInRoot
         val lens = rule.onNodeWithTag("dock-selection").fetchSemanticsNode().boundsInRoot
-        assertEquals(rest.width + 16f * rule.density.density, liftedRail.width, 1f)
-        assertTrue(lens.top < liftedRail.top && lens.bottom > liftedRail.bottom)
-        assertTrue("pickup height must match the measured Coolapk rail proportion",
-            lens.height / liftedRail.height in 1.13f..1.19f)
+        assertEquals(rest.width + 4f * rule.density.density, liftedRail.width, 1f)
+        assertTrue(lens.top > liftedRail.top && lens.bottom < liftedRail.bottom)
+        assertEquals((rest.height - 8f * rule.density.density) * .90f, lens.height, 1f)
         assertEquals(liftedRail.top - lens.top, lens.bottom - liftedRail.bottom, 1f)
         home.performTouchInput { moveBy(Offset(hitbox.width * 3f, 0f), 100) }
         rule.waitForIdle()
@@ -370,14 +374,14 @@ class GlassDockUiTest {
         rule.mainClock.advanceTimeBy(32)
         tab.performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(1000)
-        assertEquals(68f / 48f, lens.fetchSemanticsNode().boundsInRoot.height / rest.height, .01f)
+        assertEquals(.90f, lens.fetchSemanticsNode().boundsInRoot.height / rest.height, .01f)
         tab.performTouchInput { cancel() }
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
         assertEquals(rest, lens.fetchSemanticsNode().boundsInRoot)
     }
 
-    @Test fun `import is centered inside the same capsule and never a selected destination`() {
+    @Test fun `import is separated from the navigation capsule and never a selected destination`() {
         val requests = mutableListOf<HubDestination>()
         var imports = 0
         rule.setContent { DockTestTheme { HubDockMotionProvider(HubDestination.HOME) {
@@ -386,8 +390,9 @@ class GlassDockUiTest {
         val capsule = rule.onNodeWithTag("dock-capsule").fetchSemanticsNode().boundsInRoot
         val action = rule.onNodeWithTag("dock-import")
         val bounds = action.fetchSemanticsNode().boundsInRoot
-        assertEquals(capsule.center.x, bounds.center.x, 1f)
-        assertTrue(bounds.left > capsule.left && bounds.right < capsule.right)
+        assertEquals(capsule.center.y, bounds.center.y, 1f)
+        assertEquals(8f * rule.density.density, bounds.left - capsule.right, 1f)
+        assertEquals(bounds.width, bounds.height, 1f)
         assertEquals(4, rule.onAllNodes(isSelectable()).fetchSemanticsNodes().size)
         val home = rule.onAllNodes(isSelectable())[0].fetchSemanticsNode().boundsInRoot
         rule.onNodeWithTag("dock-selection").performTouchInput {
@@ -433,8 +438,8 @@ class GlassDockUiTest {
         HubDestination.entries.forEach { destination ->
             rule.onNodeWithTag("dock-icon-${destination.name}", useUnmergedTree = true)
                 .assertIsDisplayed()
-                .assertWidthIsEqualTo(22.dp)
-                .assertHeightIsEqualTo(22.dp)
+                .assertWidthIsEqualTo(23.dp)
+                .assertHeightIsEqualTo(23.dp)
         }
     }
 
@@ -498,11 +503,11 @@ class GlassDockUiTest {
             GlassDock(onImportDocument = {}, onSelect = { requests.add(it); selected.value = it })
         } } }
         val lens = rule.onNodeWithTag("dock-selection")
-        lens.performTouchInput { down(center); moveBy(Offset(width * 4f, 0f), 300); cancel() }
+        lens.performTouchInput { down(center); moveBy(Offset(width * 3f, 0f), 300); cancel() }
         rule.waitForIdle()
         assertTrue(requests.isEmpty())
         rule.onAllNodes(isSelectable())[0].assertIsSelected()
-        lens.performTouchInput { down(center); moveBy(Offset(width * 4f, 0f), 300); up() }
+        lens.performTouchInput { down(center); moveBy(Offset(width * 3f, 0f), 300); up() }
         rule.waitForIdle()
         assertEquals(listOf(HubDestination.SETTINGS), requests)
         rule.onAllNodes(isSelectable())[3].assertIsSelected()
@@ -518,13 +523,13 @@ class GlassDockUiTest {
         assertEquals(rule.onAllNodes(isSelectable())[0].fetchSemanticsNode().boundsInRoot.center.x,
             rule.onNodeWithTag("dock-selection").fetchSemanticsNode().boundsInRoot.center.x, 1f)
         rule.onNodeWithTag("dock-selection").performTouchInput {
-            down(center); moveBy(Offset(-width * 4f, 0f), 300); up()
+            down(center); moveBy(Offset(-width * 3f, 0f), 300); up()
         }
         rule.waitForIdle()
         rule.onAllNodes(isSelectable())[3].assertIsSelected()
     }
 
-    @Test fun `reference lens lifts above the rail while held and returns after cancellation`() {
+    @Test fun `selection compresses inside the rail while held and returns after cancellation`() {
         rule.setContent { DockTestTheme { HubDockMotionProvider(HubDestination.HOME) {
             GlassDock(onImportDocument = {}, onSelect = {})
         } } }
@@ -533,8 +538,8 @@ class GlassDockUiTest {
         lens.performTouchInput { down(center); advanceEventTime(800) }
         rule.mainClock.advanceTimeBy(800)
         val held = lens.fetchSemanticsNode().boundsInRoot
-        assertEquals(1.5f, held.width / initial.width, .01f)
-        assertEquals(68f / 48f, held.height / initial.height, .01f)
+        assertEquals(.90f, held.width / initial.width, .01f)
+        assertEquals(.90f, held.height / initial.height, .01f)
         lens.performTouchInput { cancel() }
         rule.waitForIdle()
         assertEquals(initial, lens.fetchSemanticsNode().boundsInRoot)

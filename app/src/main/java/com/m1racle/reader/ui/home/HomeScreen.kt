@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import com.m1racle.reader.ui.hub.HubPageHeader
+import com.m1racle.reader.ui.hub.hubPageWidth
 import com.m1racle.reader.ui.hub.HubEmptyState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
@@ -55,6 +56,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.m1racle.reader.R
 import com.m1racle.reader.data.local.DocumentEntity
+import com.m1racle.reader.markdown.DocumentListTitle
 
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
@@ -113,6 +115,7 @@ internal fun HomeContent(
     Column(
         modifier = modifier.fillMaxSize()
             .background(com.m1racle.reader.ui.theme.M1racleReaderTheme.surface.background)
+            .hubPageWidth()
             .padding(top = statusTop),
     ) {
         HubPageHeader(
@@ -241,7 +244,7 @@ internal fun resolveDocumentCardTitles(document: DocumentEntity): DocumentCardTi
         )
     }
     if (document.isEpub) {
-        val displayTitle = DocumentListDisplayTitle.normalizeListDisplayTitle(
+        val displayTitle = DocumentListTitle.normalizeListDisplayTitle(
             extractedTitle = document.title,
             fileName = fullFileName,
         )
@@ -255,7 +258,7 @@ internal fun resolveDocumentCardTitles(document: DocumentEntity): DocumentCardTi
         )
     }
     if (document.isMarkdownPackage) {
-        val displayTitle = DocumentListDisplayTitle.normalizeListDisplayTitle(
+        val displayTitle = DocumentListTitle.normalizeListDisplayTitle(
             extractedTitle = document.title,
             fileName = fullFileName,
         )
@@ -264,13 +267,13 @@ internal fun resolveDocumentCardTitles(document: DocumentEntity): DocumentCardTi
             typeLabel = "Markdown 包",
         )
     }
-    val displayTitle = DocumentListDisplayTitle.normalizeListDisplayTitle(
+    val displayTitle = DocumentListTitle.normalizeListDisplayTitle(
         extractedTitle = document.title,
         fileName = fullFileName,
     )
     return DocumentCardTitles(
         displayTitle = displayTitle,
-        typeLabel = "Markdown",
+        typeLabel = if (document.isPlainText) "TXT" else "Markdown",
     )
 }
 

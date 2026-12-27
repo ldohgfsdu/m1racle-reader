@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.util.Log
+import com.m1racle.reader.pdf.PdfPageRangeStructure
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
@@ -519,8 +520,8 @@ class PdfRangeSplitter(
                 onStage(TaskStage.WRITING, pageInPart)
             }
             val importMs = SystemClock.elapsedRealtime() - started
-            currentCoroutineContext().ensureActive()
-            PageLinkIsolation.isolate(source, destination, part.start0)
+            val jobContext = currentCoroutineContext()
+            PdfPageRangeStructure.preserve(source, destination, part.start0) { jobContext.ensureActive() }
             val linkMs = SystemClock.elapsedRealtime() - started - importMs
 
             verifyInMemory(

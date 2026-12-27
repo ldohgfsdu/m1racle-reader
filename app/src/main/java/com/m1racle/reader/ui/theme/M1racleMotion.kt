@@ -8,7 +8,7 @@ import androidx.compose.animation.core.tween
  * Show and hide share the same deceleration curve.
  * No bounce, stretch, or overshoot lives here.
  *
- * Dock feedback uses the same curve; dragging still follows pointer events.
+ * Dock navigation and following use this curve. Optical pickup uses its own springs.
  */
 object M1racleMotion {
     val easeOut = CubicBezierEasing(0.2f, 0f, 0f, 1f)

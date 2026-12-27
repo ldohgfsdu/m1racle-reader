@@ -20,10 +20,11 @@ enum class PdfReadingMode {
 
         fun fromStorage(value: String?): PdfReadingMode = when (value?.trim()?.lowercase()) {
             STORAGE_HORIZONTAL, "horizontal", "paged" -> HORIZONTAL_PAGED
-            else -> VERTICAL_CONTINUOUS
+            STORAGE_VERTICAL, "vertical", "continuous" -> VERTICAL_CONTINUOUS
+            else -> default()
         }
 
-        fun default(): PdfReadingMode = VERTICAL_CONTINUOUS
+        fun default(): PdfReadingMode = HORIZONTAL_PAGED
     }
 }
 

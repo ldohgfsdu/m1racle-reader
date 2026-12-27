@@ -86,7 +86,7 @@ data class PageStripDragResult(
 /** Pure state/coordinate math for the single-owner three-page strip. */
 object ThreePageStripPhysics {
     const val HORIZONTAL_INTENT_RATIO = 1.4f
-    const val COMMIT_DISTANCE_FRACTION = 0.5f
+    const val COMMIT_DISTANCE_FRACTION = com.m1racle.reader.core.model.ReaderPagePolicy.SnapFraction
     const val FINAL_OFFSET_EPSILON_PX = 1f
 
     fun idle(generation: Long): PageStripTransition =

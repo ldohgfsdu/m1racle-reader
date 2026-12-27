@@ -21,6 +21,10 @@ android {
         compose = true
     }
 
+    sourceSets.named("main") {
+        kotlin.directories.add(rootProject.file("shared/pdf-structure/src/main/kotlin").absolutePath)
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

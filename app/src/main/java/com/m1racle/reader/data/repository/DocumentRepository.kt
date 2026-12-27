@@ -26,6 +26,11 @@ import com.m1racle.reader.core.model.OutlineNodeSource
 import com.m1racle.reader.data.local.TextbookOutlineNodeDao
 import com.m1racle.reader.data.local.TextbookOutlineNodeEntity
 import com.m1racle.reader.core.model.TextbookOutlineNodeType
+import com.m1racle.reader.epub.EpubBook
+import com.m1racle.reader.epub.EpubException
+import com.m1racle.reader.epub.EpubPackageImporter
+import com.m1racle.reader.packageimport.ZipPackageImporter
+import com.m1racle.reader.packageimport.rebuildMarkdownPackage
 import com.m1racle.reader.documents.DocumentOutputSave
 import android.provider.DocumentsContract
 import com.m1racle.reader.data.local.TextbookOutlineResolver
@@ -40,6 +45,8 @@ import com.m1racle.reader.identity.RoomSidecarAliasMigrationTransaction
 import com.m1racle.reader.identity.SidecarIdentityMigrationFiles
 import com.m1racle.reader.identity.SidecarIdentityMigrationV1
 import com.m1racle.reader.identity.SidecarIdentityV1Reader
+import com.m1racle.reader.markdown.MarkdownAnnotationRemapper
+import com.m1racle.reader.markdown.MarkdownParser
 import com.m1racle.reader.share.ExternalDocumentImporter
 import com.m1racle.reader.share.ExternalUriMetadata
 import com.m1racle.reader.share.ProviderMetadata
@@ -108,6 +115,95 @@ class DocumentRepository(
         )
     }
 
+    /** 正文修订后在同一事务迁移高亮、笔记、书签及其搜索投影。 */
+    private suspend fun rebaseMarkdownAssets(documentId: String, oldUri: String, candidate: File) {
+        val oldText = runCatching {
+            context.contentResolver.openInputStream(Uri.parse(oldUri))?.use { it.readBytes().toString(Charsets.UTF_8) }
+        }.getOrNull() ?: return
+        val oldBlocks = MarkdownParser.parse(oldText).blocks
+        val newBlocks = MarkdownParser.parse(candidate.readText(Charsets.UTF_8)).blocks
+        val appDb = db as? AppDatabase ?: return
+        val highlightDao = appDb.highlightDao()
+        val noteDao = appDb.noteDao()
+        val bookmarkDao = appDb.bookmarkDao()
+        val sql = appDb.openHelper.writableDatabase
+        val alignment = MarkdownAnnotationRemapper.alignment(oldBlocks, newBlocks)
+        fun moved(
+            kind: String,
+            location: Int,
+            raw: String?,
+            fallbackToLocation: Boolean,
+        ): DocumentAnchor.MarkdownBlock? {
+            if (kind != BookmarkLocationKind.SCROLL_POSITION.name) return null
+            val anchor = MarkdownBlockAnchorResolver.resolve(kind, location, raw)
+                as? DocumentAnchor.MarkdownBlock
+                ?: if (fallbackToLocation) DocumentAnchor.MarkdownBlock(location) else return null
+            val mapped = MarkdownAnnotationRemapper.remap(
+                alignment,
+                oldBlocks,
+                newBlocks,
+                anchor.blockIndex,
+                anchor.charStart,
+                anchor.charEnd,
+            ) ?: return null
+            return DocumentAnchor.MarkdownBlock(
+                mapped.blockIndex,
+                mapped.charStart,
+                mapped.charEnd,
+            )
+        }
+        highlightDao.listForDocument(documentId).forEach { h ->
+            val a = moved(h.locationKind, h.location, h.anchor, fallbackToLocation = h.anchor == null)
+                ?: return@forEach
+            val p = MarkdownBlockAnchorResolver.project(a)
+            sql.execSQL(
+                "UPDATE highlights SET location = ?, anchor = ? WHERE id = ? AND documentId = ?",
+                arrayOf<Any?>(p.location, p.encoded, h.id, documentId),
+            )
+            searchRepository.index(h.copy(location = p.location, anchor = p.encoded))
+        }
+        noteDao.listForDocument(documentId).forEach { n ->
+            val a = moved(n.locationKind, n.location, n.anchor, fallbackToLocation = n.anchor == null)
+                ?: return@forEach
+            val p = MarkdownBlockAnchorResolver.project(a)
+            sql.execSQL(
+                "UPDATE notes SET location = ?, anchor = ? WHERE id = ? AND documentId = ?",
+                arrayOf<Any?>(p.location, p.encoded, n.id, documentId),
+            )
+            searchRepository.index(n.copy(location = p.location, anchor = p.encoded))
+        }
+        bookmarkDao.listForDocumentAllKinds(documentId).forEach { bookmark ->
+            val bookmarkAnchor = BookmarkTarget.decode(bookmark.anchor)?.anchor
+            val a = if (bookmarkAnchor is DocumentAnchor.MarkdownBlock) {
+                MarkdownAnnotationRemapper.remap(
+                    alignment,
+                    oldBlocks,
+                    newBlocks,
+                    bookmarkAnchor.blockIndex,
+                    bookmarkAnchor.charStart,
+                    bookmarkAnchor.charEnd,
+                )?.let {
+                    DocumentAnchor.MarkdownBlock(it.blockIndex, it.charStart, it.charEnd)
+                }
+            } else {
+                moved(
+                    bookmark.locationKind,
+                    bookmark.location,
+                    bookmark.anchor,
+                    fallbackToLocation = bookmark.anchor == null,
+                )
+            } ?: return@forEach
+            val p = MarkdownBlockAnchorResolver.project(a)
+            val encoded = if (bookmark.anchor?.startsWith("{") == true) {
+                val target = BookmarkTarget.decode(bookmark.anchor) ?: return@forEach
+                BookmarkTarget(a, target.scrollOffset, target.viewport).encode()
+            } else p.encoded
+            sql.execSQL(
+                "UPDATE bookmarks SET location = ?, anchor = ? WHERE id = ? AND documentId = ?",
+                arrayOf<Any?>(p.location, encoded, bookmark.id, documentId),
+            )
+        }
+    }
     /** A new immutable revision plus a Room pointer update preserves id and every child row. */
     suspend fun saveDocumentEdits(id: String, expectedHash: String, candidate: File, sourceTarget: Uri? = null): DocumentEntity =
         withContext(Dispatchers.IO) {
@@ -115,7 +211,7 @@ class DocumentRepository(
             identityCommitMutex.withLock {
                 if(sourceTarget!=null) check(pdfSourceWrites.pending().none { it.documentId == id }) { "存在未完成的源文件恢复，请先导出备份；当前修改仍可保存到书库" }
                 val before = documentDao.getById(id) ?: error("文档已移除")
-                check(before.isPdf) { "仅支持 PDF 正文编辑" }
+                check(before.isPdf || before.type == DocumentType.MARKDOWN) { "仅支持 PDF 和独立 Markdown 正文编辑" }
                 val actual = context.contentResolver.openInputStream(Uri.parse(before.uri))?.use(ContentSha256::of)
                 check(actual == expectedHash) { "书库文档已发生变化，请重新打开后编辑" }
                 val nextHash = ContentSha256.of(candidate)
@@ -145,6 +241,7 @@ class DocumentRepository(
                                 sourceUri=sourceTarget?.toString() ?: current.sourceUri,
                                 sourceSha256=if(sourceTarget!=null) nextHash else current.sourceSha256 ?: expectedHash)
                             documentDao.updateDocument(updated)
+                            if (before.type == DocumentType.MARKDOWN) rebaseMarkdownAssets(id, before.uri, candidate)
                             searchRepository.index(updated,indexedAt=System.currentTimeMillis())
                             updated
                         }.also { committed = true }
@@ -218,37 +315,55 @@ class DocumentRepository(
         }
     }
 
-    /** Writes the stored bytes to [target]. Refuses rows from formats no longer in scope. */
+    /** Original bytes where retained; older extracted packages are explicitly rebuilt as ZIPs. */
     suspend fun exportDocument(id: String, target: Uri): DocumentExportKind = withContext(Dispatchers.IO) {
         val document = documentDao.getById(id) ?: error("文档已移除")
         check(target.toString() != document.uri && target.toString() != document.sourceUri) { "请选择新的导出位置，不能覆盖源文件" }
         val targetKey = ExternalUriMetadata.canonicalExternalKey(target.scheme, target.authority,
             target.toString(), target.lastPathSegment)
         check(documentAliasDao.getByKey(DocumentAliasKeys.uriV1(targetKey)) == null) { "不能覆盖已导入文档的源文件" }
-        // Textbook packages left the product scope with the Markdown reader. Their rows
-        // stay in the library, but exporting one would write a bare .md entry under a
-        // .zip name, so the operation is refused rather than producing a wrong file.
-        check(document.type != DocumentType.MARKDOWN_PACKAGE) { "该格式已不在支持范围，无法导出" }
-        val source = Uri.parse(document.uri)
-        check(target != source) { "请选择新的导出位置，不能覆盖源文件" }
-        val resolver = context.contentResolver
-        val sourceHash = resolver.openInputStream(source)?.use(ContentSha256::of)
-            ?: error("无法读取文档")
-        val save = DocumentOutputSave(
-            openSource = { resolver.openInputStream(source) },
-            openOutput = { resolver.openOutputStream(target, "wt") },
-            openVerification = { resolver.openInputStream(target) },
-            deleteDestination = {
-                if (target.scheme == "file") target.path?.let { File(it).delete() } == true
-                else DocumentsContract.deleteDocument(resolver, target)
-            }, expectedSha256 = sourceHash)
-        try { save.write() }
-        catch (failure: Exception) {
-            if (save.partialOutputRemains && failure !is CancellationException)
-                throw java.io.IOException("导出失败，部分文件未能删除，请在导出位置删除", failure)
-            throw failure
-        }
-        DocumentExportKind.ORIGINAL
+        var temporary: File? = null
+        try {
+            val source = if (document.type == DocumentType.MARKDOWN_PACKAGE) {
+                val archive = File(packageArchiveDirectory(id), "original.zip")
+                if (archive.isFile) {
+                    check(ContentSha256.of(archive) == document.contentSha256) { "保留的原始教材包已损坏，未导出" }
+                    Uri.fromFile(archive)
+                } else {
+                    val packages = File(context.filesDir, "packages").canonicalFile
+                    val root = File(packages, id).canonicalFile
+                    require(root.parentFile == packages) { "Invalid document id" }
+                    val entry = uriToFile(document.uri) ?: error("教材包入口不可用")
+                    val rebuilt = File.createTempFile("package-export-", ".zip", context.cacheDir).also { temporary = it }
+                    rebuildMarkdownPackage(root, entry, rebuilt)
+                    Uri.fromFile(rebuilt)
+                }
+            } else Uri.parse(document.uri)
+            check(target != source) { "请选择新的导出位置，不能覆盖源文件" }
+            val resolver = context.contentResolver
+            val sourceHash = resolver.openInputStream(source)?.use(ContentSha256::of)
+                ?: error("无法读取文档")
+            val save = DocumentOutputSave(
+                openSource = { resolver.openInputStream(source) },
+                openOutput = { resolver.openOutputStream(target, "wt") },
+                openVerification = { resolver.openInputStream(target) },
+                deleteDestination = {
+                    if (target.scheme == "file") target.path?.let { File(it).delete() } == true
+                    else DocumentsContract.deleteDocument(resolver, target)
+                }, expectedSha256 = sourceHash)
+            try { save.write() }
+            catch (failure: Exception) {
+                if (save.partialOutputRemains && failure !is CancellationException)
+                    throw java.io.IOException("导出失败，部分文件未能删除，请在导出位置删除", failure)
+                throw failure
+            }
+            if (temporary == null) DocumentExportKind.ORIGINAL else DocumentExportKind.REPACKAGED
+        } finally { temporary?.delete() }
+    }
+
+    private fun packageArchiveDirectory(id: String): File {
+        val root = File(context.filesDir, "package-archives").canonicalFile
+        return File(root, id).canonicalFile.also { require(it.parentFile == root) { "Invalid document id" } }
     }
 
     internal suspend fun ensureIdentityRuntimeReady() {
@@ -321,6 +436,9 @@ class DocumentRepository(
                 }
                 try {
                     check(prepared.stagedFile.isFile) { "Resolved import staging file is missing" }
+                    if (request.documentType == DocumentType.MARKDOWN && prepared.byteCount > MAX_MARKDOWN_BYTES) {
+                        throw ResolvedImportCommitException.UnsupportedFormat(DocumentReadException.TooLarge(MAX_MARKDOWN_BYTES))
+                    }
 
                     var earlyConstraint: SQLiteConstraintException? = null
                     for (attempt in 0 until MAX_IDENTITY_COMMIT_ATTEMPTS) {
@@ -482,6 +600,9 @@ class DocumentRepository(
         documentId: String,
     ): MaterializedImportPayload {
         val prepared = request.content
+        if (request.documentType == DocumentType.MARKDOWN_PACKAGE) {
+            return materializeZipPackage(prepared, documentId)
+        }
         val destinationDirectory = File(
             context.filesDir,
             "library/${prepared.contentSha256}/$documentId",
@@ -514,6 +635,62 @@ class DocumentRepository(
             destinationDirectory.deleteRecursively()
             throw error
         }
+    }
+
+    private fun materializeZipPackage(
+        prepared: PreparedContentIdentity,
+        documentId: String,
+    ): MaterializedImportPayload {
+        val destinationDirectory = File(context.filesDir, "packages/$documentId")
+        val extracted = try {
+            prepared.stagedFile.inputStream().use { stream ->
+                ZipPackageImporter.extract(stream, destinationDirectory)
+            }
+        } catch (invalid: IllegalArgumentException) {
+            destinationDirectory.deleteRecursively()
+            throw ResolvedImportCommitException.UnsupportedFormat(invalid)
+        } catch (error: Exception) {
+            destinationDirectory.deleteRecursively()
+            throw ResolvedImportCommitException.Failed(error)
+        }
+
+        val entry = extracted.entryFile
+        val archiveDirectory = packageArchiveDirectory(documentId)
+        var archiveOwned = false
+        try {
+            check(archiveDirectory.mkdirs()) { "无法保留原始教材包" }
+            archiveOwned = true
+            val archive = File(archiveDirectory, "original.zip")
+            prepared.stagedFile.copyTo(archive, overwrite = false)
+            check(ContentSha256.of(archive) == prepared.contentSha256) { "原始教材包核验失败" }
+        } catch (error: Exception) {
+            destinationDirectory.deleteRecursively()
+            if (archiveOwned) archiveDirectory.deleteRecursively()
+            throw ResolvedImportCommitException.Failed(error)
+        }
+        val title = runCatching {
+            ZipPackageImporter.extractFirstH1(entry)
+        }.getOrNull()
+        val extractedSize = entry.length().takeIf { it > 0L }
+            ?: ZipPackageImporter.packageTotalSize(extracted.packageRoot).takeIf { it > 0L }
+            ?: prepared.byteCount
+        val zipLabel = prepared.metadata.displayName
+            .removeSuffix(".zip")
+            .removeSuffix(".ZIP")
+            .trim()
+            .takeIf {
+                it.isNotEmpty() &&
+                    it != "未命名文档" &&
+                    !it.equals("shared", ignoreCase = true)
+            }
+        return MaterializedImportPayload(
+            uri = Uri.fromFile(entry).toString(),
+            displayName = zipLabel ?: entry.name.takeIf(String::isNotBlank) ?: "Markdown 教材包",
+            mimeType = "application/zip",
+            fileSize = extractedSize,
+            title = title,
+            operationOwnedPaths = listOf(destinationDirectory, archiveDirectory),
+        )
     }
 
     suspend fun deleteById(id: String) {
@@ -753,6 +930,43 @@ class DocumentRepository(
         }
     }
 
+    /**
+     * Open an EPUB document: resolve the managed .epub copy, extract to the
+     * app-private cache (epubs/{id}, reused only with an exact content/version completion marker),
+     * parse, and persist OPF title + TOC size. Throws [EpubException].
+     */
+    suspend fun openEpubBook(id: String): EpubBook = withContext(Dispatchers.IO) {
+        val entity = documentDao.getById(id) ?: throw EpubException.Corrupt("文档不存在")
+        check(entity.isEpub) { "不是 EPUB 文档" }
+        val epubFile = uriToFile(entity.uri) ?: throw EpubException.Corrupt("找不到文件")
+        val destDir = java.io.File(context.filesDir, "epubs/$id")
+        val book = try {
+            kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                EpubPackageImporter.openCached(epubFile, destDir, entity.contentSha256 ?: ContentSha256.of(epubFile))
+            }
+        } catch (e: EpubException.Corrupt) {
+            // Rebuild once if an otherwise completed cache has lost required files.
+            destDir.deleteRecursively()
+            kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                EpubPackageImporter.openCached(epubFile, destDir, entity.contentSha256 ?: ContentSha256.of(epubFile))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: EpubException) {
+            throw e
+        } catch (_: Exception) {
+            throw EpubException.Corrupt("文件可能已损坏")
+        }
+        val converted = com.m1racle.reader.epub.rollbackEpubPosition(book, entity)
+        if (converted != entity) {
+            documentDao.updateEpubReadingPosition(id, converted.lastScrollIndex, converted.lastScrollOffset,
+                converted.readingProgress, converted.readingAnchor)
+        }
+        touchLastOpenedAt(id)
+        updateParseMetadata(id, book.metadata.title, book.toc.size)
+        book
+    }
+
     private fun uriToFile(uriString: String): java.io.File? {
         return try {
             val uri = android.net.Uri.parse(uriString)
@@ -892,6 +1106,32 @@ class DocumentRepository(
         }
     }
 
+    /**
+     * Reads the complete UTF-8 Markdown document from a SAF or app-private URI.
+     * Oversized input fails explicitly instead of silently returning partial text.
+     * Runs on [Dispatchers.IO]; never throws to callers.
+     */
+    suspend fun readDocumentText(uriString: String, expectedContentSha256: String? = null): Result<String> =
+        withContext(Dispatchers.IO) {
+            try {
+                val uri = Uri.parse(uriString)
+                val input = openUriInputStream(uri)
+                    ?: return@withContext Result.failure(DocumentReadException.NotFound)
+
+                input.use { stream ->
+                    Result.success(readUtf8TextFully(stream, expectedContentSha256 = expectedContentSha256))
+                }
+            } catch (e: DocumentReadException) {
+                Result.failure(e)
+            } catch (_: SecurityException) {
+                Result.failure(DocumentReadException.PermissionDenied)
+            } catch (_: FileNotFoundException) {
+                Result.failure(DocumentReadException.NotFound)
+            } catch (e: Exception) {
+                Result.failure(DocumentReadException.Failed(e))
+            }
+        }
+
     private fun openUriInputStream(uri: Uri): java.io.InputStream? {
         return when (uri.scheme?.lowercase(Locale.ROOT)) {
             "file" -> {
@@ -913,27 +1153,11 @@ class DocumentRepository(
                 uri,
             )
             val resolved = ExternalUriMetadata.resolve(provider, intentMime = provider.mimeType)
-            if (!DocumentType.isAllowedImport(
-                    resolved.mimeType,
-                    resolved.displayName,
-                    provider.lastPathSegment,
-                )
-            ) {
-                return@withContext ImportResult.UnsupportedFormat
-            }
-
-            // The gate above is the only authority for admission, and the stored
-            // type must follow it. A .pdf name whose provider reports application/zip
-            // passed the gate as PDF and used to be written as MARKDOWN_PACKAGE here,
-            // which no reader can open.
-            val documentType = DocumentType.resolve(
+            val documentType = DocumentType.importType(
                 resolved.mimeType,
                 resolved.displayName,
                 provider.lastPathSegment,
-            )
-            check(documentType == DocumentType.PDF) {
-                "import gate admitted a non-PDF type: $documentType"
-            }
+            ) ?: return@withContext ImportResult.UnsupportedFormat
             val canonicalExternalKey = ExternalUriMetadata.canonicalExternalKey(
                 scheme = provider.scheme,
                 authority = provider.authority,
@@ -1008,6 +1232,7 @@ class DocumentRepository(
          * Full-read safety ceiling. 32 MiB is far beyond the old 200 KiB preview
          * while keeping the current full-document parser inside a bounded heap.
          */
+        const val MAX_MARKDOWN_BYTES: Int = ZipPackageImporter.MAX_MARKDOWN_BYTES
         private const val MAX_IDENTITY_COMMIT_ATTEMPTS = 3
 
         /** Progress 0f..1f from 0-based page index. */

@@ -83,9 +83,13 @@ class DocumentToolsTest {
         val root = folder.newFolder("shared")
         root.resolve("a.PDF").writeText("pdf"); root.resolve("b.epub").writeText("epub")
         root.resolve("picture.png").writeText("image")
+        root.resolve("c.MD").writeText("# Title")
+        root.resolve("d.Markdown").writeText("# Title")
+        root.resolve("e.txt").writeText("Text")
+        root.resolve("archive.zip").writeText("unrelated archive")
         root.resolve("Android/data").mkdirs(); root.resolve("Android/data/private.pdf").writeText("private")
         root.resolve(".hidden").mkdir(); root.resolve(".hidden/secret.md").writeText("secret")
-        assertEquals(setOf("a.PDF"), DocumentDiscovery.scan(root).map { it.name }.toSet())
+        assertEquals(setOf("a.PDF", "b.epub", "c.MD", "d.Markdown", "e.txt"), DocumentDiscovery.scan(root).map { it.name }.toSet())
     }
 
     @Test fun mergeRejectsInputCountBeforeReadingSources() = runBlocking {

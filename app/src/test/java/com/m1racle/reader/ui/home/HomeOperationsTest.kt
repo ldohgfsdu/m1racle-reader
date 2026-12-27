@@ -94,14 +94,14 @@ class HomeOperationsTest {
         assertEquals(2, calls.get())
     }
 
-    @Test fun `non pdf import is rejected without opening a reader or writing a row`() = runBlocking {
+    @Test fun `unsupported import is rejected without opening a reader or writing a row`() = runBlocking {
         val calls = AtomicInteger()
-        val resolver = ContentIdentityResolver(db.documentDao(), context.cacheDir.resolve("home-import-md")) {
+        val resolver = ContentIdentityResolver(db.documentDao(), context.cacheDir.resolve("home-import-unsupported")) {
             calls.incrementAndGet()
-            throw IOException("should not read a non-pdf")
+            throw IOException("should not read an unsupported document")
         }
         val vm = viewModel(resolver = resolver)
-        val file = context.cacheDir.resolve("home-source.md").apply { writeText("# Test") }
+        val file = context.cacheDir.resolve("home-source.docx").apply { writeText("# Test") }
         vm.onImportDocument(Uri.fromFile(file))
         assertEquals(HomeEvent.UnsupportedFormat, withTimeout(5000) { vm.events.first() })
         assertEquals(0, calls.get())

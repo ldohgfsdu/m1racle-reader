@@ -38,7 +38,7 @@ object ReaderTypography {
 
     val topBarTitleSize = 14.sp
     val topBarHeight = 56.dp
-    val contentTopGap = 10.dp
+    val contentTopGap = 12.dp
 
     fun headingSize(level: Int, fontScale: Float): TextUnit = when (level) {
         1 -> h1Size

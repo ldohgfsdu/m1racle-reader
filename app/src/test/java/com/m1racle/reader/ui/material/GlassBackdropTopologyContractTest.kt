@@ -17,7 +17,8 @@ class GlassBackdropTopologyContractTest {
         val normalized = source.replace(Regex("\\s+"), " ")
 
         assertTrue(normalized.contains("LocalGlassBackdropHost provides null"))
-        assertTrue(normalized.contains("modifier = if (enabled) modifier.layerBackdrop(backdrop) else modifier"))
+        assertTrue(normalized.contains("enabled && LocalGlassCapability.current != GlassCapability.SOLID_FALLBACK"))
+        assertTrue(normalized.contains("modifier = if (captureEnabled) modifier.layerBackdrop(backdrop) else modifier"))
         assertTrue(
             normalized.indexOf("LocalGlassBackdropHost provides null") <
                 normalized.indexOf("modifier.layerBackdrop(backdrop)"),
@@ -56,16 +57,19 @@ class GlassBackdropTopologyContractTest {
         assertFalse(capture.body.contains("content("))
         assertEquals(1, Regex("Row\\(").findAll(tabs).count())
         assertFalse(capture.body.contains("glassMaterial("))
-        assertFalse(capture.body.contains("opticalSource"))
-        assertTrue(tabs.contains("listOfNotNull(root, sampledRail, importBackdrop) + tintedTabs"))
+        assertFalse(capture.body.contains("DockLensLayer"))
+        assertTrue(tabs.contains("sourceBackdrop = sampledRail"))
+        assertTrue(tabs.contains("rememberCombinedBackdrop(*tintedTabs.toTypedArray())"))
+        assertTrue(tabs.contains("foregroundBackdrop = foregroundSource"))
         assertTrue(tabs.contains("rememberBackdrop(dockBackdrop, sampleRail)"))
-        assertTrue(tabs.indexOf("content(tabBackdrops, importBackdrop)", capture.closeBrace) > capture.closeBrace)
+        assertTrue(tabs.indexOf("content(tabBackdrops, sampleLens, pressedSlot)", capture.closeBrace) > capture.closeBrace)
         assertTrue(tabs.contains("rememberBackdrop(source, tintPixels)"))
         assertTrue(tabs.contains("ColorFilter.tint(accent)"))
         val dock = appSource("ui/hub/GlassDock.kt").readText()
         assertTrue(dock.contains("GlassBackdropSource(backdrop,"))
         assertTrue(dock.contains("backdrop = tabBackdrops[index]"))
-        assertTrue(dock.contains("backdrop = importBackdrop"))
+        assertFalse(dock.contains("importBackdrop"))
+        assertTrue(dock.contains("DockImportAction(onImportDocument, enabled = !importing, modifier = Modifier.size(minOf(dockHeight, 54.dp)))"))
         assertFalse(dock.contains("activeSlot"))
         assertTrue(tabs.indexOf("val dockMaterial = Modifier.fillMaxSize().glassMaterial(") < tabs.indexOf("GlassBackdropSource("))
         assertTrue(tabs.contains("Modifier.requiredSize(dockWidth + 32.dp, containerHeight + 32.dp)"))
@@ -75,10 +79,14 @@ class GlassBackdropTopologyContractTest {
         assertFalse(tabs.contains("innerRailMaterial"))
         assertFalse(tabs.contains(".alpha(0f)"))
         assertTrue(tabs.contains("sourceBackdrop = root"))
+        assertTrue(tabs.contains("enabled = sampleLens"))
+        assertTrue(tabs.indexOf("if (!sampleLens) return@CompositionLocalProvider") <
+            tabs.indexOf("val sampledRail = rememberBackdrop"))
         assertFalse(tabs.contains("exportBackdrop = dockSurface"))
         assertFalse(tabs.contains("sourceBackdrop = dockBackdrop"))
-        assertTrue(tabs.indexOf("sourceBackdrop = opticalSource", capture.closeBrace) > capture.closeBrace)
-
+        assertTrue(tabs.indexOf("sourceBackdrop = root", capture.closeBrace) > capture.closeBrace)
+        assertTrue(tabs.contains("dockLensLayer = DockLensLayer.Page"))
+        assertTrue(tabs.contains("dockLensLayer = DockLensLayer.Rail"))
     }
 
     @Test
@@ -174,8 +182,8 @@ class GlassBackdropTopologyContractTest {
         assertFalse(tabs.contains("com.m1racle.reader.ui.hub.liquidglass"))
         assertFalse(tabs.contains("drawBackdrop("))
         assertTrue(tabs.contains("GlassMaterialRole.DockLens, capsule"))
-        assertTrue(tabs.contains("dockLensPickupX(pickupX.value)"))
-        assertTrue(tabs.contains("dockLensPickupY(pickupY.value)"))
+        assertTrue(tabs.contains("dockLensPickupScale(pickupX.value)"))
+        assertTrue(tabs.contains("dockLensPickupScale(pickupY.value)"))
         assertFalse(tabs.contains("GlassMaterialRole.Control, LocalGlassEnvironment.current"))
     }
 

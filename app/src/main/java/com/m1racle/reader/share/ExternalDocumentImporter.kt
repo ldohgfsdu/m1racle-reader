@@ -71,26 +71,11 @@ open class ExternalDocumentImporter(
                 intentType,
             )
             val resolved = ExternalUriMetadata.resolve(provider, intentType)
-            if (!DocumentType.isAllowedImport(
-                    resolved.mimeType,
-                    resolved.displayName,
-                    provider.lastPathSegment,
-                )
-            ) {
-                return@withContext PrepareOutcome.Unsupported
-            }
-
-            // Same authority as repository.importDocument: the gate decided PDF,
-            // so the stored type is PDF. The retired ZIP branch here used to reclassify
-            // a .pdf file whenever the provider reported application/zip.
-            val documentType = DocumentType.resolve(
+            val documentType = DocumentType.importType(
                 resolved.mimeType,
                 resolved.displayName,
                 provider.lastPathSegment,
-            )
-            check(documentType == DocumentType.PDF) {
-                "external import gate admitted a non-PDF type: $documentType"
-            }
+            ) ?: return@withContext PrepareOutcome.Unsupported
             val canonicalExternalKey = ExternalUriMetadata.canonicalExternalKey(
                 scheme = provider.scheme,
                 authority = provider.authority,

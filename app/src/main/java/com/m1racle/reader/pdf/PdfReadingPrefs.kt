@@ -22,6 +22,13 @@ class PdfReadingPrefs(context: Context) {
         prefs.edit().putString(modeKey(documentId), mode.toStorage()).apply()
     }
 
+    /** Page inversion is an app-wide reading preference, not per document. */
+    fun isInvertPages(): Boolean = prefs.getBoolean(KEY_INVERT_PAGES, true)
+
+    fun setInvertPages(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INVERT_PAGES, enabled).apply()
+    }
+
     fun getShowPageButtons(documentId: String): Boolean =
         prefs.getBoolean(buttonsKey(documentId), true)
 
@@ -31,6 +38,7 @@ class PdfReadingPrefs(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "pdf_reading_prefs"
+        private const val KEY_INVERT_PAGES = "pdf_invert_pages"
 
         fun modeKey(documentId: String) = "pdf_reading_mode_$documentId"
         fun buttonsKey(documentId: String) = "pdf_show_page_buttons_$documentId"

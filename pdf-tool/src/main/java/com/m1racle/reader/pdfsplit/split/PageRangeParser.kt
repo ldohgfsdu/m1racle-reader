@@ -262,6 +262,29 @@ object PageRangeParser {
     fun formatRanges(parts: List<SplitPart>): String =
         parts.joinToString("\n") { "${it.startPage1}-${it.endPage1}" }
 
+    /**
+     * Prefixes every part with its reading-order number, e.g. `01_第二篇…pdf`.
+     *
+     * Two things break the order without it. The workers finish out of order, so
+     * the file manager's "newest first" list is shuffled; and CJK names sort by
+     * code point, where `第十篇` lands before `第二篇`. A zero-padded ordinal sorts
+     * by name into exactly the page order the book is read in.
+     */
+    fun applyOrdinals(parts: List<SplitPart>): List<SplitPart> {
+        if (parts.isEmpty()) return parts
+        val width = parts.size.toString().length.coerceAtLeast(2)
+        val order = parts
+            .sortedWith(compareBy({ it.startPage1 }, { it.index }))
+            .mapIndexed { position, part -> part.index to position + 1 }
+            .toMap()
+        return parts.map { part ->
+            val number = order[part.index] ?: part.index
+            part.copy(
+                outputName = number.toString().padStart(width, '0') + "_" + part.outputName,
+            )
+        }
+    }
+
     fun sanitizeBase(displayName: String): String {
         val withoutExtension = displayName
             .substringBeforeLast('.', displayName)
@@ -378,6 +401,7 @@ object PageRangeParser {
         val name: String?,
     )
 
-    private const val MAX_NAME_BYTES = 170
+    /** Shared with [OutlinePlanner] so an outline path is cut exactly like a typed name. */
+    internal const val MAX_NAME_BYTES = 220
     private const val MAX_BASE_BYTES = 120
 }

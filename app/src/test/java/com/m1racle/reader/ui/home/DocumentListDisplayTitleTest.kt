@@ -1,24 +1,19 @@
 package com.m1racle.reader.ui.home
 
+import com.m1racle.reader.markdown.DocumentListTitle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * List titles for rows whose format is no longer readable.
- *
- * These rows still exist in the library, so the display name has to survive with
- * no Markdown parser available: the stored `title` column is cleaned as a string,
- * and a blank result falls back to the file-name stem, never to an empty cell.
- */
+/** Stored titles and file-name fallback for existing library entries. */
 class DocumentListDisplayTitleTest {
 
     @Test
     fun storedTitle_stripsLeadingEmojiWithoutParsing() {
         assertEquals(
             "墨阅 M1racleReader｜PRD",
-            DocumentListDisplayTitle.normalizeListDisplayTitle(
+            DocumentListTitle.normalizeListDisplayTitle(
                 "📄 墨阅 M1racleReader｜PRD",
                 "prd.md",
             ),
@@ -29,7 +24,7 @@ class DocumentListDisplayTitleTest {
     fun nullTitle_fallsBackToFileStem() {
         assertEquals(
             "notes",
-            DocumentListDisplayTitle.normalizeListDisplayTitle(null, "notes.markdown"),
+            DocumentListTitle.normalizeListDisplayTitle(null, "notes.markdown"),
         )
     }
 
@@ -37,11 +32,11 @@ class DocumentListDisplayTitleTest {
     fun blankTitle_neverReturnsEmpty() {
         assertEquals(
             "未命名文档",
-            DocumentListDisplayTitle.normalizeListDisplayTitle(null, ""),
+            DocumentListTitle.normalizeListDisplayTitle(null, ""),
         )
         assertEquals(
             "未命名文档",
-            DocumentListDisplayTitle.normalizeListDisplayTitle("   ", "   "),
+            DocumentListTitle.normalizeListDisplayTitle("   ", "   "),
         )
     }
 
@@ -49,19 +44,19 @@ class DocumentListDisplayTitleTest {
     fun pairedInlineMarkersAreUnwrapped() {
         assertEquals(
             "第一章 概述",
-            DocumentListDisplayTitle.normalizeListDisplayTitle("**第一章 概述**", "a.md"),
+            DocumentListTitle.normalizeListDisplayTitle("**第一章 概述**", "a.md"),
         )
         assertEquals(
             "代码示例",
-            DocumentListDisplayTitle.normalizeListDisplayTitle("`代码示例`", "a.md"),
+            DocumentListTitle.normalizeListDisplayTitle("`代码示例`", "a.md"),
         )
         assertEquals(
             "已废弃",
-            DocumentListDisplayTitle.normalizeListDisplayTitle("~~已废弃~~", "a.md"),
+            DocumentListTitle.normalizeListDisplayTitle("~~已废弃~~", "a.md"),
         )
         assertEquals(
             "重点",
-            DocumentListDisplayTitle.normalizeListDisplayTitle("*重点*", "a.md"),
+            DocumentListTitle.normalizeListDisplayTitle("*重点*", "a.md"),
         )
     }
 
@@ -70,38 +65,40 @@ class DocumentListDisplayTitleTest {
         // Underscores appear in real names; unwrapping them would corrupt text.
         assertEquals(
             "my_notes_v2",
-            DocumentListDisplayTitle.normalizeListDisplayTitle("my_notes_v2", "a.md"),
+            DocumentListTitle.normalizeListDisplayTitle("my_notes_v2", "a.md"),
         )
         assertEquals(
             "a__b",
-            DocumentListDisplayTitle.normalizeListDisplayTitle("a__b", "a.md"),
+            DocumentListTitle.normalizeListDisplayTitle("a__b", "a.md"),
         )
     }
 
     @Test
     fun unpairedMarkerIsLeftAlone() {
+        assertEquals("~~未闭合", DocumentListTitle.normalizeListDisplayTitle("~~未闭合", "a.md"))
+        assertEquals("新版 资料", DocumentListTitle.extractDocumentTitle("# 新版 ~~资料~~", "a.md"))
         assertEquals(
             "**未闭合",
-            DocumentListDisplayTitle.normalizeListDisplayTitle("**未闭合", "a.md"),
+            DocumentListTitle.normalizeListDisplayTitle("**未闭合", "a.md"),
         )
     }
 
     @Test
     fun hasUsableTitle_falseForEmojiOnly() {
-        assertFalse(DocumentListDisplayTitle.hasUsableDocumentTitle("🚀", "a.md"))
-        assertTrue(DocumentListDisplayTitle.hasUsableDocumentTitle("📄 Hello", "a.md"))
-        assertFalse(DocumentListDisplayTitle.hasUsableDocumentTitle(null, "a.md"))
+        assertFalse(DocumentListTitle.hasUsableDocumentTitle("🚀", "a.md"))
+        assertTrue(DocumentListTitle.hasUsableDocumentTitle("📄 Hello", "a.md"))
+        assertFalse(DocumentListTitle.hasUsableDocumentTitle(null, "a.md"))
     }
 
     @Test
     fun fileStem_txtAndMarkdown() {
-        assertEquals("readme", DocumentListDisplayTitle.fileNameStem("readme.TXT"))
-        assertEquals("doc", DocumentListDisplayTitle.fileNameStem("doc.markdown"))
-        assertEquals("book", DocumentListDisplayTitle.fileNameStem("book.md"))
+        assertEquals("readme", DocumentListTitle.fileNameStem("readme.TXT"))
+        assertEquals("doc", DocumentListTitle.fileNameStem("doc.markdown"))
+        assertEquals("book", DocumentListTitle.fileNameStem("book.md"))
     }
 
     @Test
     fun whitespaceIsCollapsed() {
-        assertEquals("a b c", DocumentListDisplayTitle.normalizeWhitespace("  a \n b\t\tc  "))
+        assertEquals("a b c", DocumentListTitle.normalizeWhitespace("  a \n b\t\tc  "))
     }
 }

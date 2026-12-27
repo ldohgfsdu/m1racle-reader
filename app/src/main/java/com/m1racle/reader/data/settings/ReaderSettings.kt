@@ -14,6 +14,10 @@ data class ReaderSettings(
     val fontScale: Float = DEFAULT_FONT_SCALE,
     val lineHeightScale: Float = DEFAULT_LINE_HEIGHT_SCALE,
     val contentPaddingLevel: ContentPaddingLevel = ContentPaddingLevel.Standard,
+    val glassMode: GlassMode = GlassMode.Auto,
+    val epubFontFamily: EpubFontFamily = EpubFontFamily.Default,
+    val importedFontId: String? = null,
+    val epubReadingMode: EpubReadingMode = EpubReadingMode.Slide,
 ) {
     companion object {
         const val MIN_FONT_SCALE = 0.9f
@@ -62,6 +66,25 @@ data class ReaderSettings(
         private fun near(a: Float, b: Float, eps: Float = 0.03f): Boolean =
             abs(a - b) < eps
     }
+}
+
+enum class GlassMode {
+    Auto,
+    ReducedTransparency,
+    BlurOnly,
+    Off,
+    ;
+
+    companion object {
+        fun fromStorage(name: String?): GlassMode = entries.firstOrNull { it.name == name } ?: Auto
+    }
+}
+enum class EpubFontFamily { Default, Serif, Sans }
+enum class EpubReadingMode {
+    Slide, Continuous, Curl;
+
+    // Curl is an EPUB-only effect on the horizontal page axis.
+    val isPaged: Boolean get() = this != Continuous
 }
 
 enum class ContentPaddingLevel {

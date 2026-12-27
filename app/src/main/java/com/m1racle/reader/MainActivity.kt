@@ -69,7 +69,10 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            M1racleReaderTheme {
+            val settings by app.readerSettingsRepository.settingsFlow.collectAsStateWithLifecycle(
+                initialValue = com.m1racle.reader.data.settings.ReaderSettings.Default,
+            )
+            M1racleReaderTheme(glassMode = settings.glassMode) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -133,6 +136,7 @@ class MainActivity : ComponentActivity() {
                     M1racleReaderNavGraph(
                         navController = navController,
                         repository = app.documentRepository,
+                        readerSettingsRepository = app.readerSettingsRepository,
                         externalOpenCoordinator = coordinator,
                     )
 
@@ -232,17 +236,17 @@ class MainActivity : ComponentActivity() {
         documentType: com.m1racle.reader.data.local.DocumentType,
         bringToFrontOnly: Boolean,
     ) {
-        // Only PDF opens a reader. EPUB and Markdown stay in the library as historical
-        // records but are no longer readable; their routes are removed in S1b.
         val route = when (documentType) {
             com.m1racle.reader.data.local.DocumentType.PDF -> Routes.pdfViewer(documentId)
-            else -> return
+            com.m1racle.reader.data.local.DocumentType.EPUB -> Routes.epubViewer(documentId)
+            else -> Routes.viewer(documentId)
         }
         if (bringToFrontOnly) {
             val current = navController.currentBackStackEntry?.destination?.route
-            // Only a live PDF reader counts as "already showing the document". The retired
-            // routes are tombstones now; restoring state onto one would strand the user there.
-            if (current == Routes.PDF_VIEWER || current?.startsWith("pdf/") == true) {
+            if (current == Routes.PDF_VIEWER || current == Routes.VIEWER || current == Routes.EPUB_VIEWER ||
+                current?.startsWith("pdf/") == true || current?.startsWith("viewer/") == true ||
+                current?.startsWith("epub/") == true
+            ) {
                 // Already on a viewer; re-navigate with singleTop + same id restores foreground.
                 navController.navigate(route) {
                     launchSingleTop = true

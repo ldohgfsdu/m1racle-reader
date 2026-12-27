@@ -2,6 +2,7 @@ package com.m1racle.reader.pdf.export
 
 import android.util.Log
 import com.m1racle.reader.pdf.PdfBoxRuntime
+import com.m1racle.reader.pdf.PdfPageRangeStructure
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -103,7 +104,10 @@ object PdfPageExtractor {
                             cleanupPartial()
                             return@withContext ExtractResult.Cancelled
                         }
-                        PdfImportedPageLinks.isolate(source, dest, startIndex0)
+                        PdfPageRangeStructure.preserve(source, dest, startIndex0) {
+                            coroutineContext.ensureActive()
+                            if (isCancelled()) throw CancellationException("PDF extraction cancelled")
+                        }
                         dest.save(outputFile)
                     }
                 }

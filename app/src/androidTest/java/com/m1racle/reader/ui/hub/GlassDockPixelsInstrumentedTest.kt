@@ -63,7 +63,7 @@ class GlassDockPixelsInstrumentedTest {
     @Test fun lightDockDoesNotWashOutPageOutsideCapsule() = assertNoOutsideScrim(false)
     @Test fun darkDockDoesNotWashOutPageOutsideCapsule() = assertNoOutsideScrim(true)
 
-    @Test fun darkBlackBackdropRetainsCharcoalRailAndCompactSelection() {
+    @Test fun darkBlackBackdropKeepsReferenceTintAndCompactSelection() {
         rule.setContent { M1racleReaderTheme(darkTheme = true) {
             val page = rememberLayerBackdrop()
             CompositionLocalProvider(LocalGlassBackdropHost provides GlassBackdropHost(page, page)) {
@@ -88,23 +88,24 @@ class GlassDockPixelsInstrumentedTest {
             assertTrue("black backdrop must keep a neutral rail", kotlin.math.abs(color.red - color.blue) < .01f)
             return (color.red + color.green + color.blue) / 3f
         }
-        val idle = captureDockPixels("ios-night-black-rest")
+        val idle = captureDockPixels("floating-night-black-rest")
         val rail = idle.at(blank)
-        // The supplied black-page reference has ~24/255 rail and ~51/255
-        // compact selection. Bounds allow video quantization, not a black rail.
-        assertTrue("night rail must remain charcoal over black: $rail", neutral(rail) in .07f.. .14f)
+        val expectedRail = 0f
+        assertEquals("black on black must keep the resting rail neutral",
+            expectedRail, neutral(rail), 2f / 255f)
         val compact = idle.at(selectedBlank)
-        assertTrue("compact selection must remain visibly separate: $compact", neutral(compact) in .16f.. .25f)
+        assertEquals("compact selection must stay above the reference rail",
+            .18f + expectedRail * .82f, neutral(compact), 2f / 255f)
         tabs[0].performTouchInput { down(center); advanceEventTime(800) }
         try {
             rule.mainClock.advanceTimeBy(800)
-            val held = captureDockPixels("ios-night-black-held")
+            val held = captureDockPixels("floating-night-black-held")
             assertTrue("holding must not lift the whole rail", colorDifference(rail, held.at(blank)) < .02f)
-            assertTrue("held lens must transmit the real charcoal rail, without a gray fill",
-                colorDifference(rail, held.at(selectedBlank)) < .02f)
+            assertTrue("holding must retain the same selection tint",
+                colorDifference(compact, held.at(selectedBlank)) < .02f)
         } finally { tabs[0].performTouchInput { cancel() } }
         rule.mainClock.advanceTimeBy(1000)
-        val returned = captureDockPixels("ios-night-black-cancelled")
+        val returned = captureDockPixels("floating-night-black-cancelled")
         assertTrue("cancel restores compact night selection", colorDifference(compact, returned.at(selectedBlank)) < .02f)
     }
 
@@ -114,10 +115,10 @@ class GlassDockPixelsInstrumentedTest {
     @Test fun lightLensTintsOnlyTheCoveredPartOfAnIcon() = assertPartialIconTint(false)
     @Test fun darkLensTintsOnlyTheCoveredPartOfAnIcon() = assertPartialIconTint(true)
 
-    @Test fun lightHeldLensMagnifiesItsForeground() = assertForegroundMagnification(false)
-    @Test fun darkHeldLensMagnifiesItsForeground() = assertForegroundMagnification(true)
+    @Test fun lightHeldLensCompressesItsForeground() = assertForegroundCompression(false)
+    @Test fun darkHeldLensCompressesItsForeground() = assertForegroundCompression(true)
 
-    private fun assertForegroundMagnification(dark: Boolean) {
+    private fun assertForegroundCompression(dark: Boolean) {
         rule.setContent { M1racleReaderTheme(darkTheme = dark) {
             val page = rememberLayerBackdrop()
             CompositionLocalProvider(LocalGlassBackdropHost provides GlassBackdropHost(page, page)) {
@@ -136,29 +137,30 @@ class GlassDockPixelsInstrumentedTest {
             .renderedBounds().translate(-origin)
         val untouched = rule.onNodeWithTag("dock-icon-SETTINGS", useUnmergedTree = true).renderedBounds()
         val dp = rule.density.density
-        // Measure the glyph's body, excluding the refracted top-rim pixels.
-        // Its original viewbox contains the widest horizontal section.
-        val region = icon.inflate(6f * dp).copy(top = icon.top, bottom = icon.bottom + 2f * dp)
-        fun blueWidth(pixels: PixelMap): Int {
+        // The icon's original viewbox contains its widest rows. Stop before
+        // the label, whose first row can be wider than the idle icon.
+        val label = rule.onNodeWithText("首页", useUnmergedTree = true).renderedBounds().translate(-origin)
+        val region = icon.inflate(6f * dp).copy(top = icon.top, bottom = minOf(icon.bottom, label.top))
+        fun inkWidth(pixels: PixelMap): Int {
             val columns = (region.left.roundToInt() until region.right.roundToInt()).filter { x ->
                 (region.top.roundToInt() until region.bottom.roundToInt()).any { y ->
                     val c = pixels[x, y]
-                    c.blue > c.red + .15f && c.blue > c.green + .03f
+                    if (dark) c.luminance() > .85f else c.luminance() < .02f
                 }
             }
-            assertTrue("home icon must contain accent pixels", columns.isNotEmpty())
+            assertTrue("home icon must contain high contrast pixels", columns.isNotEmpty())
             return columns.last() - columns.first() + 1
         }
-        val idle = blueWidth(captureDockPixels("foreground-$dark-idle"))
+        val idle = inkWidth(captureDockPixels("foreground-$dark-idle"))
         val home = rule.onAllNodes(isSelectable())[0]
         home.performTouchInput { down(center); advanceEventTime(800) }
         try {
             rule.mainClock.advanceTimeBy(800)
             val heldPixels = captureDockPixels("foreground-$dark-held")
-            val held = blueWidth(heldPixels)
+            val held = inkWidth(heldPixels)
             val ratio = held.toFloat() / idle
-            assertTrue("covered foreground must magnify like the reference: $idle -> $held ($ratio), dark=$dark",
-                ratio in 1.14f..1.28f)
+            assertTrue("the pressed glyph should compress to 85%: $idle -> $held, dark=$dark",
+                ratio in .79f..0.91f)
             assertEquals("the original row and the uncovered icon keep their bounds", untouched,
                 rule.onNodeWithTag("dock-icon-SETTINGS", useUnmergedTree = true).renderedBounds())
             if (dark) {
@@ -168,8 +170,8 @@ class GlassDockPixelsInstrumentedTest {
                 val distant = rule.onAllNodes(isSelectable())[3].renderedBounds().translate(-origin)
                 val reference = heldPixels[(distant.left + distant.width * .85f).roundToInt(),
                     distant.center.y.roundToInt()]
-                assertTrue("the clear lens must preserve the actual PDF material without an extra gray pill: $color vs $reference",
-                    colorDifference(color, reference) < .01f)
+                assertEquals("selection keeps an 18% neutral overlay",
+                    .18f + reference.red * .82f, color.red, 2f / 255f)
             }
         } finally { home.performTouchInput { cancel() } }
     }
@@ -199,45 +201,20 @@ class GlassDockPixelsInstrumentedTest {
         try {
             rule.mainClock.advanceTimeBy(800)
             val lens = rule.onNodeWithTag("dock-selection").renderedBounds().translate(-origin)
+            val rail = rule.onNodeWithTag("dock-material", useUnmergedTree = true).renderedBounds().translate(-origin)
             val dp = rule.density.density
+            val gap = if (right) rail.right - lens.right else lens.left - rail.left
+            assertTrue("compressed selection must stay clear of the outside cap", gap > 6f * dp)
+            assertTrue("selection must stay inside both long edges",
+                lens.top - rail.top > 6f * dp && rail.bottom - lens.bottom > 6f * dp)
             val pixels = captureDockPixels("cap-inset-$dark-$right")
-            val yStart = (lens.center.y - 8f * dp).roundToInt()
-            val yEnd = (lens.center.y + 8f * dp).roundToInt()
-            val rows = (yStart until yEnd).count { y ->
-                // The reference has about 10dp from the lens end to the
-                // captured rail cap. Exclude the first 6dp entirely: a peak
-                // on the outer lens rim cannot satisfy this regression.
-                ((6f * dp).roundToInt()..(16f * dp).roundToInt()).any { inset ->
-                    val x = (if (right) lens.right - inset else lens.left + inset).roundToInt()
-                    val side = (1f * dp).roundToInt()
-                    fun brightness(column: Int): Float {
-                        val c = pixels[column, y]
-                        return (c.red + c.green + c.blue) / 3f
-                    }
-                    brightness(x) > brightness(x - side) + .08f &&
-                        brightness(x) > brightness(x + side) + .08f
-                }
-            }
-            assertTrue("captured end cap must sit clearly inside the lens: dark=$dark right=$right $rows/${yEnd-yStart}",
-                rows > (yEnd - yStart) * .6f)
-            val xStart = (lens.center.x - 8f * dp).roundToInt()
-            val xEnd = (lens.center.x + 8f * dp).roundToInt()
-            for (top in listOf(true, false)) {
-                val columns = (xStart until xEnd).count { x ->
-                    ((6f * dp).roundToInt()..(12f * dp).roundToInt()).any { inset ->
-                        val y = (if (top) lens.top + inset else lens.bottom - inset).roundToInt()
-                        val side = (1f * dp).roundToInt()
-                        fun brightness(row: Int): Float {
-                            val c = pixels[x, row]
-                            return (c.red + c.green + c.blue) / 3f
-                        }
-                        brightness(y) > brightness(y - side) + .08f &&
-                            brightness(y) > brightness(y + side) + .08f
-                    }
-                }
-                assertTrue("sampled rail height must leave a separate inner edge: top=$top dark=$dark right=$right $columns/${xEnd-xStart}",
-                    columns > (xEnd - xStart) * .6f)
-            }
+            val x = (if (right) lens.right - 8f * dp else lens.left + 8f * dp).roundToInt()
+            val y = lens.center.y.roundToInt()
+            val d = (2f * dp).roundToInt()
+            val patch = (y - d..y + d).map { pixels[x, it] }
+            assertTrue("the pressed end must be neutral without a duplicate bright rail",
+                patch.all { kotlin.math.abs(it.red - it.blue) < .02f &&
+                    kotlin.math.abs(it.red - patch.first().red) < .02f })
         } finally { tab.performTouchInput { cancel() } }
     }
 
@@ -271,16 +248,16 @@ class GlassDockPixelsInstrumentedTest {
             assertTrue("lens must cross the icon before reaching its center",
                 glass.center.x < icon.left && glass.right > icon.center.x && glass.right < icon.right)
             val pixels = captureDockPixels("partial-icon-tint-$dark")
-            var coveredBlue = 0
+            var coveredInk = 0
             var uncoveredNeutral = 0
-            var uncoveredBlue = 0
+            var uncoveredInk = 0
             for (y in icon.top.roundToInt() until icon.bottom.roundToInt()) {
                 for (x in icon.left.roundToInt() until icon.right.roundToInt()) {
                     val c = pixels[x, y]
-                    val blue = c.blue > .55f && c.blue > c.red + .2f
-                    if (x < icon.center.x - 6f * dp && blue) coveredBlue++
+                    val selectedInk = if (dark) c.red > .91f else c.red < .12f
+                    if (x < icon.center.x - 6f * dp && selectedInk) coveredInk++
                     if (x > glass.right + 2f * dp) {
-                        if (blue) uncoveredBlue++
+                        if (selectedInk) uncoveredInk++
                         val gray = kotlin.math.max(c.red, kotlin.math.max(c.green, c.blue)) -
                             kotlin.math.min(c.red, kotlin.math.min(c.green, c.blue)) < .08f
                         val ink = if (dark) c.red > .65f else c.red < .3f
@@ -288,16 +265,16 @@ class GlassDockPixelsInstrumentedTest {
                     }
                 }
             }
-            assertTrue("covered part must already be blue before the tab center: $coveredBlue", coveredBlue > 20)
+            assertTrue("covered part must already have selected contrast before the tab center: $coveredInk", coveredInk > 20)
             assertTrue("uncovered part must retain neutral icon pixels: $uncoveredNeutral", uncoveredNeutral > 20)
-            assertEquals("the entire icon must not switch color on crossing a slot", 0, uncoveredBlue)
+            assertEquals("the entire icon must not switch color on crossing a slot", 0, uncoveredInk)
             rule.onAllNodes(isSelectable())[0].assertIsSelected()
         } finally { home.performTouchInput { cancel() } }
     }
 
-    @Test fun lensRimSeparatesColorsFromAMonochromeBackdrop() {
+    @Test fun lensRimRemainsNeutralOverMonochromeContent() {
         val capability = mutableStateOf(GlassCapability.FULL_OPTICAL)
-        rule.setContent { M1racleReaderTheme(darkTheme = true) {
+        rule.setContent { M1racleReaderTheme(darkTheme = false) {
             val page = rememberLayerBackdrop()
             CompositionLocalProvider(LocalGlassBackdropHost provides GlassBackdropHost(page, page),
                 LocalGlassCapability provides capability.value) {
@@ -367,62 +344,68 @@ class GlassDockPixelsInstrumentedTest {
             assertTrue("stationary glass must not animate rainbow colors: $maxChange", maxChange < .01f)
             rule.runOnIdle { capability.value = GlassCapability.BLUR_ONLY }
             val plain = spectralPixels(captureDockPixels("spectral-rim-blur-only"))
-            assertTrue("a gray backdrop must produce real colored fringes at the lens rim: $spectral vs $plain",
-                spectral > plain + 25)
+            assertEquals("a neutral backdrop must not gain chromatic fringes", 0, spectral)
+            assertEquals("blur-only rim must also be neutral", 0, plain)
         } finally { home.performTouchInput { cancel() } }
     }
 
-    @Test fun lightDispersionRemainsVisibleAcrossBothHorizontalAxisCrossings() = assertAxisDispersion(false)
-    @Test fun darkDispersionRemainsVisibleAcrossBothHorizontalAxisCrossings() = assertAxisDispersion(true)
+    @Test fun lightLensDoesNotAddDispersion() = assertAngularDispersion(false)
+    @Test fun darkLensDoesNotAddDispersion() = assertAngularDispersion(true)
 
-    private fun assertAxisDispersion(dark: Boolean) {
+    private fun assertAngularDispersion(dark: Boolean) {
         val capability = mutableStateOf(GlassCapability.FULL_OPTICAL)
         rule.setContent { M1racleReaderTheme(darkTheme = dark) {
-            // All sampled content is neutral: any fringe must come from optics.
-            // Hide source foreground, so a blue navigation glyph cannot pass.
-            MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(onSurface = Color.Transparent)) {
-                val page = rememberLayerBackdrop()
-                CompositionLocalProvider(LocalGlassBackdropHost provides GlassBackdropHost(page, page),
-                    LocalGlassCapability provides capability.value) {
-                    Box(Modifier.fillMaxSize().testTag("dock-pixel-scene")) {
-                        GlassBackdropSource(page, Modifier.fillMaxSize()) {
-                            Box(Modifier.fillMaxSize().background(Color.Black))
-                        }
-                        HubDockMotionProvider(HubDestination.HOME) {
-                            GlassDock(onSelect = {}, onImportDocument = {})
+            val page = rememberLayerBackdrop()
+            CompositionLocalProvider(LocalGlassBackdropHost provides GlassBackdropHost(page, page),
+                LocalGlassCapability provides capability.value) {
+                Box(Modifier.fillMaxSize().testTag("dock-pixel-scene")) {
+                    GlassBackdropSource(page, Modifier.fillMaxSize()) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            // Constant across X so equal-distance samples at
+                            // the axis and corners have the same source.
+                            drawRect(Color.Black)
+                            val halfBand = 12.dp.toPx()
+                            drawRect(Color.White, Offset(0f, center.y - halfBand), Size(size.width, 2f * halfBand))
                         }
                     }
+                    Box(Modifier.align(Alignment.Center).size(68.dp, 48.dp)
+                        .glassMaterial(GlassMaterialRole.DockLens, RoundedCornerShape(50), pressed = true)
+                        .testTag("angular-lens"))
                 }
             }
         } }
-        val home = rule.onAllNodes(isSelectable())[0]
-        home.performTouchInput { down(center); advanceEventTime(800) }
-        try {
-            rule.mainClock.advanceTimeBy(800)
+        rule.mainClock.advanceTimeBy(800)
+        run {
             val origin = rule.onNodeWithTag("dock-pixel-scene").renderedBounds().topLeft
-            val lens = rule.onNodeWithTag("dock-selection").renderedBounds().translate(-origin)
+            val lens = rule.onNodeWithTag("angular-lens").renderedBounds().translate(-origin)
             val dp = rule.density.density
-            val optical = captureDockPixels("axis-dispersion-$dark-optical")
+            val optical = captureDockPixels("angular-dispersion-$dark-optical")
             rule.runOnIdle { capability.value = GlassCapability.BLUR_ONLY }
-            val plain = captureDockPixels("axis-dispersion-$dark-plain")
+            val plain = captureDockPixels("angular-dispersion-$dark-plain")
+            fun chroma(c: Color): Float = maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue)
+            val xCenter = lens.center.x.roundToInt()
+            val mid = dp.roundToInt()
+            val inner = (8f * dp).roundToInt()
+            val outer = (19f * dp).roundToInt()
             for (top in listOf(true, false)) {
-                var colored = 0
-                var energy = 0f
-                for (x in (lens.center.x - 6f * dp).roundToInt()..(lens.center.x + 6f * dp).roundToInt()) {
-                    // Include the sub-dp outer lip, as in the existing spectral
-                    // rim regression. Starting at .8dp misses a fine fringe.
-                    for (inset in (0.3f * dp).roundToInt()..(4f * dp).roundToInt()) {
-                        val y = (if (top) lens.top + inset else lens.bottom - inset).roundToInt()
-                        fun chroma(c: Color): Float = maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue)
-                        val extra = chroma(optical[x, y]) - chroma(plain[x, y])
-                        energy += extra
-                        if (extra > .04f) colored++
+                fun chromaAddedByRefraction(range: IntRange): Float {
+                    val rimDepth = (8f * dp).roundToInt()
+                    var energy = 0f
+                    for (x in range) {
+                        for (inset in 1..rimDepth) {
+                            val y = (if (top) lens.top + inset else lens.bottom - inset).roundToInt()
+                            energy += (chroma(optical[x, y]) - chroma(plain[x, y])).coerceAtLeast(0f)
+                        }
                     }
+                    return energy / (range.count() * rimDepth)
                 }
-                assertTrue("the real rail must produce fine dispersion across its horizontal axis, dark=$dark top=$top: $colored / $energy",
-                    colored > 8 && energy > .8f)
+                val axis = chromaAddedByRefraction(xCenter - mid..xCenter + mid)
+                val left = chromaAddedByRefraction(xCenter - outer..xCenter - inner)
+                val right = chromaAddedByRefraction(xCenter + inner..xCenter + outer)
+                assertTrue("both themes must preserve a neutral rim, top=$top: $left / $axis / $right",
+                    maxOf(left, axis, right) <= 1f / 255f)
             }
-        } finally { home.performTouchInput { cancel() } }
+        }
     }
 
     private fun assertInnerRailOutline(dark: Boolean) {
@@ -522,7 +505,7 @@ class GlassDockPixelsInstrumentedTest {
         }
     }
 
-    @Test fun pressedLensDoesNotFoldBlueLabelIntoItsBottomRim() {
+    @Test fun pressedLensDoesNotFoldLabelIntoItsBottomRim() {
         val hideForeground = mutableStateOf(false)
         rule.setContent { M1racleReaderTheme(darkTheme = true) {
             val scheme = MaterialTheme.colorScheme
@@ -545,7 +528,7 @@ class GlassDockPixelsInstrumentedTest {
         val label = rule.onNodeWithText("首页", useUnmergedTree = true).renderedBounds().translate(-origin)
         // Keep the existing forbidden-rim bounds and 2% limit. Compare the
         // same held optical scene with transparent foreground, so real blue
-        // dispersion from a white rail border cannot count as blue label ink.
+        // dispersion from a white rail border cannot count as bright label ink.
         val inkBottom = label.bottom
         home.performTouchInput { down(center); advanceEventTime(800) }
         try {
@@ -563,7 +546,7 @@ class GlassDockPixelsInstrumentedTest {
                 for (y in bounds.top.roundToInt() until bounds.bottom.roundToInt()) {
                     for (x in bounds.left.roundToInt() until bounds.right.roundToInt()) {
                         val color = pixels[x, y]
-                        if (color.blue > .6f && color.blue > color.red + .25f &&
+                        if (color.luminance() > .7f &&
                             colorDifference(color, withoutForeground[x, y]) > .1f) ink++
                     }
                 }
@@ -572,7 +555,7 @@ class GlassDockPixelsInstrumentedTest {
             val totalInk = foregroundInk(lens.copy(left = lens.left.coerceAtLeast(0f)))
             val foldedInk = foregroundInk(rim)
             assertTrue("label must remain visible", totalInk > 0)
-            assertTrue("blue label folds into the bottom rim: $foldedInk / $totalInk",
+            assertTrue("bright label folds into the bottom rim: $foldedInk / $totalInk",
                 foldedInk < totalInk * .02f)
         } finally { home.performTouchInput { cancel() } }
     }
@@ -616,12 +599,15 @@ class GlassDockPixelsInstrumentedTest {
         rule.mainClock.advanceTimeBy(800)
         val held = captureDockPixels("panel-stable-$dark-held")
         var maximum = 0f
-        for (y in bounds.top.roundToInt() until bounds.bottom.roundToInt()) {
-            for (x in bounds.left.roundToInt() until bounds.right.roundToInt()) {
+        // The specified 24dp refraction and highlight move pixels near the rim.
+        // Compare the full central strip outside that band for material lift.
+        val inset = (25f * rule.density.density).roundToInt()
+        for (y in bounds.top.roundToInt() + inset until bounds.bottom.roundToInt() - inset) {
+            for (x in bounds.left.roundToInt() + inset until bounds.right.roundToInt() - inset) {
                 maximum = maxOf(maximum, colorDifference(idle[x, y], held[x, y]))
             }
         }
-        assertTrue("press must not change the whole panel material, dark=$dark max RGB difference=$maximum",
+        assertTrue("the panel center must preserve its tint during press, dark=$dark max RGB difference=$maximum",
             maximum < .01f)
     }
 
@@ -673,35 +659,33 @@ class GlassDockPixelsInstrumentedTest {
         val lens = rule.onNodeWithTag("dock-selection")
         val material = rule.onNodeWithTag("dock-material", useUnmergedTree = true)
         val rest = material.renderedBounds()
-        assertEquals(56f * rule.density.density, rest.height, .5f)
-        assertEquals(48f * rule.density.density, lens.renderedBounds().height, .5f)
+        assertEquals(59f * rule.density.density, rest.height, .5f)
+        assertEquals(51f * rule.density.density, lens.renderedBounds().height, .5f)
         val restingLens = lens.renderedBounds()
-        val inset = 6f * rule.density.density
+        val inset = 4f * rule.density.density
         val verticalInset = (rest.height - restingLens.height) / 2f
         assertEquals(verticalInset, restingLens.top - rest.top, .5f)
         assertEquals(verticalInset, rest.bottom - restingLens.bottom, .5f)
         assertEquals(inset, restingLens.left - rest.left, .5f)
         val importSurface = rule.onNodeWithTag("dock-import-surface", useUnmergedTree = true).renderedBounds()
-        assertEquals(50f * rule.density.density, importSurface.width, .5f)
-        assertEquals(36f * rule.density.density, importSurface.height, .5f)
+        assertEquals(54f * rule.density.density, importSurface.width, .5f)
+        assertEquals(54f * rule.density.density, importSurface.height, .5f)
         home.performTouchInput { down(center); advanceEventTime(800) }
         try {
             rule.mainClock.advanceTimeBy(800)
             awaitWindowFrame()
             val held = material.renderedBounds()
-            assertEquals(rest.width + 16f * rule.density.density, held.width, .5f)
+            assertEquals(rest.width + 4f * rule.density.density, held.width, .5f)
             assertEquals(rest.height * held.width / rest.width, held.height, .5f)
             val liftedLens = lens.renderedBounds()
-            assertTrue("pressed lens must exceed both rail edges vertically",
-                liftedLens.top < held.top && liftedLens.bottom > held.bottom)
+            assertTrue("pressed selection must stay inside both rail edges",
+                liftedLens.top > held.top && liftedLens.bottom < held.bottom)
             assertEquals(hitbox, home.renderedBounds())
-            assertEquals(68f * rule.density.density, liftedLens.height, .5f)
-            // Paired reference screenshots: about 220px lens over a 190px rail.
-            // Reject the previous oversized 78dp pickup even if it shows a rim.
-            assertTrue("pickup height must match Coolapk's measured rail proportion",
-                liftedLens.height / held.height in 1.13f..1.19f)
-            assertTrue("pickup width must match the full reference rail proportion",
-                liftedLens.width / held.width in .27f.. .29f)
+            assertEquals(restingLens.height * (.90f), liftedLens.height, .5f)
+            assertTrue("the selection must contract vertically within the glass",
+                liftedLens.height / held.height in .74f..0.79f)
+            assertEquals("pickup width must match the measured scale",
+                .90f, liftedLens.width / restingLens.width, .005f)
             assertEquals(held.top - liftedLens.top, liftedLens.bottom - held.bottom, .5f)
         } finally { home.performTouchInput { cancel() } }
         rule.waitForIdle()
@@ -813,13 +797,13 @@ class GlassDockPixelsInstrumentedTest {
                         val squash = stretched.height / heldLens.height
                         if (stretched.width < heldLens.width * 1.249f) {
                             assertEquals("unclamped X and Y must share the same velocity deformation",
-                                1f - .25f * strain, squash, .003f)
+                                1f - .10f * strain, squash, .003f)
                         } else {
                             // X reaches its .2 clamp at strain .2667, before Y
                             // reaches its .2 clamp at strain .8. A capped X can
                             // no longer be inverted to recover the strain.
                             assertTrue("saturated horizontal stretch must preserve bounded vertical squash",
-                                squash in .8f..(1f - .25f * (.2f / .75f) + .003f))
+                                squash in .91f..(1f - .10f * (.2f / .75f) + .003f))
                         }
                         assertTrue("rightward drag must squash height", stretched.height < heldLens.height)
                     }
@@ -838,17 +822,20 @@ class GlassDockPixelsInstrumentedTest {
             captureDockPixels("fast-drag-inside-rail")
             home.performTouchInput { advanceEventTime(800) }
             rule.mainClock.advanceTimeBy(800)
-            assertTrue("held lens must lift outside the rail again after motion settles",
-                lens.renderedBounds().height > rail.renderedBounds().height)
+            assertEquals("held selection returns to the compressed size",
+                heldLens.height, lens.renderedBounds().height, .5f)
             captureDockPixels("stopped-drag-outside-rail")
             home.performTouchInput { cancel() }
             held = false
             var rebounded = false
-            repeat(30) {
+            repeat(30) { frame ->
                 rule.mainClock.advanceTimeByFrame()
-                if (lens.renderedBounds().width < restingLens.width * .98f) rebounded = true
+                val width = lens.renderedBounds().width
+                if (frame == 0) assertTrue("release must start from the held lens", width < restingLens.width - 1f)
+                assertTrue("the spring recovery must remain bounded", width <= restingLens.width * 1.04f)
+                if (width > restingLens.width * 1.005f) rebounded = true
             }
-            assertTrue("optical release must rebound past rest", rebounded)
+            assertTrue("horizontal pickup spring must overshoot before settling", rebounded)
         } finally {
             if (held) home.performTouchInput { cancel() }
             rule.mainClock.autoAdvance = true
@@ -909,7 +896,7 @@ class GlassDockPixelsInstrumentedTest {
         assertEquals(listOf(HubDestination.SETTINGS, HubDestination.HOME), requests)
     }
 
-    @Test fun inactiveTabShowsBlueLensOnPressAndCommitsOnlyOnRelease() {
+    @Test fun inactiveTabShowsNeutralSelectionOnPressAndCommitsOnlyOnRelease() {
         val selected = mutableStateOf(HubDestination.HOME)
         val requests = mutableListOf<HubDestination>()
         rule.setContent {
@@ -945,14 +932,14 @@ class GlassDockPixelsInstrumentedTest {
             val pixels = captureDockPixels("inactive-tab-held")
             val icon = rule.onNodeWithTag("dock-icon-LIBRARY", useUnmergedTree = true)
                 .renderedBounds().translate(-scene.renderedBounds().topLeft)
-            var blueInk = 0
+            var selectedInk = 0
             for (y in icon.top.roundToInt() until icon.bottom.roundToInt()) {
                 for (x in icon.left.roundToInt() until icon.right.roundToInt()) {
                     val color = pixels[x, y]
-                    if (color.blue > 0.6f && color.blue > color.red + 0.25f) blueInk++
+                    if (color.red < .12f && color.blue < .12f) selectedInk++
                 }
             }
-            assertTrue("preview must show the blue sampled icon", blueInk > icon.width * icon.height * 0.05f)
+            assertTrue("preview must show the selected icon", selectedInk > icon.width * icon.height * 0.05f)
             rule.mainClock.autoAdvance = false
             library.performTouchInput { cancel() }
             gestureActive = false
@@ -963,17 +950,17 @@ class GlassDockPixelsInstrumentedTest {
             val homeIcon = rule.onNodeWithTag("dock-icon-HOME", useUnmergedTree = true)
                 .renderedBounds().translate(-scene.renderedBounds().topLeft)
             var outsideLens = 0
-            var duplicateBlue = 0
+            var duplicateInk = 0
             for (y in homeIcon.top.roundToInt() until homeIcon.bottom.roundToInt()) {
                 for (x in homeIcon.left.roundToInt() until homeIcon.right.roundToInt()) {
                     if (returningLens.contains(Offset(x.toFloat(), y.toFloat()))) continue
                     outsideLens++
                     val color = returningPixels[x, y]
-                    if (color.blue > 0.6f && color.blue > color.red + 0.25f) duplicateBlue++
+                    if (color.red < .12f && color.blue < .12f) duplicateInk++
                 }
             }
             assertTrue("returning lens must still be away from the old icon", outsideLens > 0)
-            assertEquals("cancel must not show another blue icon outside the lens", 0, duplicateBlue)
+            assertEquals("cancel must not show another selected icon outside the lens", 0, duplicateInk)
         } finally {
             if (gestureActive) library.performTouchInput { cancel() }
             rule.mainClock.autoAdvance = true
@@ -1032,7 +1019,7 @@ class GlassDockPixelsInstrumentedTest {
         rule.waitForIdle()
         val blurred = captureDockPixels("blur-only-rim-held")
         home.performTouchInput { cancel() }
-        fun assertRefracted(a: PixelMap, b: PixelMap, phase: String) {
+        fun changedFraction(a: PixelMap, b: PixelMap): Float {
             var changed = 0
             var area = 0
             for (y in bounds.top.roundToInt() until bounds.bottom.roundToInt()) {
@@ -1048,11 +1035,12 @@ class GlassDockPixelsInstrumentedTest {
                     area++
                 }
             }
-            assertTrue("PDF dock rim must refract background at $phase, not just blur it: $changed/$area",
-                changed > area * 0.10f)
+            return changed.toFloat() / area
         }
-        assertRefracted(idle, idleBlurred, "rest")
-        assertRefracted(refracted, blurred, "hold")
+        val atRest = changedFraction(idle, idleBlurred)
+        val held = changedFraction(refracted, blurred)
+        assertTrue("the resting dock must already refract the page: $atRest", atRest > .10f)
+        assertTrue("pressed glass must retain refraction: rest=$atRest held=$held", held > .10f)
     }
 
     @Test
@@ -1091,7 +1079,7 @@ class GlassDockPixelsInstrumentedTest {
         val home = rule.onAllNodes(isSelectable())[0]
         val homeBounds = home.renderedBounds().translate(
             -rule.onNodeWithTag("dock-pixel-scene").renderedBounds().topLeft)
-        val restingInk = blueInkCount(before, homeBounds)
+        val restingInk = selectedInkCount(before, homeBounds)
         home.performTouchInput { down(center) }
         try {
             rule.mainClock.advanceTimeBy(800)
@@ -1099,14 +1087,12 @@ class GlassDockPixelsInstrumentedTest {
             rule.waitForIdle()
             assertBlurredPage("holding Home")
             val after = captureDockPixels("sampled-rim-held")
-            val heldInk = blueInkCount(after, homeBounds)
+            val heldInk = selectedInkCount(after, homeBounds)
             assertTrue("sampled icon and label remain visible during reference pickup: $restingInk -> $heldInk",
                 restingInk > 0 && heldInk > 0)
             val held = lens.renderedBounds()
-            assertTrue("lens must use the reference pickup: $resting -> $held",
-                held.width in resting.width * 1.495f..resting.width * 1.505f)
-            // Coolapk pickup size; PDF and RiseDiary control sizes are independent.
-            assertEquals(68f / 48f, held.height / resting.height, 0.003f)
+            assertEquals(.90f, held.width / resting.width, 0.003f)
+            assertEquals(.90f, held.height / resting.height, 0.003f)
             var changed = 0
             var area = 0
             for (y in resting.top.roundToInt() until resting.bottom.roundToInt()) {
@@ -1202,14 +1188,17 @@ class GlassDockPixelsInstrumentedTest {
             val top = bounds.top.roundToInt()
             val right = bounds.right.roundToInt()
             val bottom = bounds.bottom.roundToInt()
+            val plateLight = pixels[left, top].luminance()
             var ink = 0
             var background = 0
             for (y in top until bottom) for (x in left until right) {
                 val light = pixels[x, y].luminance()
-                // The selected dark icon is viewed through a 20% dark surface;
-                // require contrasting strokes, not the raw uncomposited tint.
-                if (if (dark) light > 0.35f else light < 0.25f) ink++
-                if (if (dark) light < 0.25f else light > 0.6f) background++
+                val contrast = if (dark) (light + .05f) / (plateLight + .05f)
+                    else (plateLight + .05f) / (light + .05f)
+                // Each box contains the icon alone. Preserve the light ink
+                // luminance check and require contrast against the actual plate.
+                if (contrast >= 3f && (dark || light < 0.25f)) ink++
+                if (kotlin.math.abs(light - plateLight) < .03f) background++
             }
             val area = (right - left) * (bottom - top)
             assertTrue("$destination must contain visible icon strokes, dark=$dark", ink > area * 0.05f)
@@ -1256,6 +1245,8 @@ class GlassDockPixelsInstrumentedTest {
             warmPixels[pdfCenter.x.roundToInt(), pdfCenter.y.roundToInt()],
             coolPixels[pdfCenter.x.roundToInt(), pdfCenter.y.roundToInt()]) / sourceDifference
         assertTrue("the real PDF control must transmit the page", pdfTransmission > .60f)
+        val pdfTintAlpha = if (dark) .22f else .32f
+        val expectedDockTransmission = pdfTransmission * (1f - .40f) / (1f - pdfTintAlpha)
         rule.onAllNodes(isSelectable()).fetchSemanticsNodes().drop(1).forEachIndexed { index, tab ->
             val bounds = tab.boundsInRoot.translate(-origin)
             val left = (bounds.left + bounds.width * 0.80f).roundToInt()
@@ -1269,8 +1260,8 @@ class GlassDockPixelsInstrumentedTest {
                 area++
             }
             val transmission = transmittedDifference / area / sourceDifference
-            assertEquals("tab ${index + 1} must match actual PDF control transmission, dark=$dark",
-                pdfTransmission, transmission, .02f)
+            assertEquals("tab ${index + 1} must transmit the page through the reference tint, dark=$dark",
+                expectedDockTransmission, transmission, .02f)
         }
         } finally { if (held) home.performTouchInput { cancel() } }
     }
@@ -1279,12 +1270,12 @@ class GlassDockPixelsInstrumentedTest {
         kotlin.math.abs(a.red - b.red) + kotlin.math.abs(a.green - b.green) +
             kotlin.math.abs(a.blue - b.blue)
 
-    private fun blueInkCount(pixels: PixelMap, bounds: androidx.compose.ui.geometry.Rect): Int {
+    private fun selectedInkCount(pixels: PixelMap, bounds: androidx.compose.ui.geometry.Rect): Int {
         var ink = 0
         for (y in bounds.top.roundToInt() until bounds.bottom.roundToInt()) {
             for (x in bounds.left.roundToInt() until bounds.right.roundToInt()) {
                 val color = pixels[x, y]
-                if (color.blue > 0.6f && color.blue > color.red + 0.25f) ink++
+                if (color.red < .12f && color.blue < .12f) ink++
             }
         }
         return ink
@@ -1312,10 +1303,11 @@ class GlassDockPixelsInstrumentedTest {
 
     private fun captureDockPixels(evidenceName: String? = null): PixelMap {
         rule.waitForIdle()
-        val bounds = rule.onNodeWithTag("dock-pixel-scene").fetchSemanticsNode().boundsInWindow
+        awaitWindowFrame()
+        val scene = rule.onNodeWithTag("dock-pixel-scene").fetchSemanticsNode()
+        val bounds = rule.runOnIdle { scene.boundsInWindow }
         val region = Rect(bounds.left.roundToInt(), bounds.top.roundToInt(),
             bounds.right.roundToInt(), bounds.bottom.roundToInt())
-        awaitWindowFrame()
         val bitmap = Bitmap.createBitmap(region.width(), region.height(), Bitmap.Config.ARGB_8888)
         val copied = CountDownLatch(1)
         var result = PixelCopy.ERROR_UNKNOWN

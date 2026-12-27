@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clipToBounds
@@ -194,10 +193,10 @@ object ReaderMoreStateMachine {
 }
 
 // ── Geometry & tokens (r26.1: Parent ~220dp compact) ─────────────────────
-internal val MoreCircleSize = 44.dp
+internal val PdfChromeButtonSize = 44.dp
 /** Parent width preferred 220dp (band 212–224). */
 internal val MoreMenuWidth = 220.dp
-internal val MoreMenuCornerClosed = 22.dp
+internal val MoreMenuCornerClosed = PdfChromeButtonSize / 2
 internal val MoreMenuCorner = 16.dp
 internal val MenuRowHeight = 52.dp
 internal val MenuOptionRowHeight = 48.dp
@@ -291,6 +290,9 @@ internal fun ReaderMoreHost(
     plainMenuItems: List<PdfChromeMenuItem>,
     readingModeOptions: List<PdfChromeMenuOption>,
     topBarModeOptions: List<PdfChromeMenuOption>,
+    /** Null hides the row: the control only appears where inversion can act. */
+    invertPagesEnabled: Boolean? = null,
+    onToggleInvertPages: (() -> Unit)? = null,
     nestedData: ReaderAdvancedData? = null,
     nestedMaxHeightDp: Dp = 520.dp,
     /** Root-space safe viewport bottom. */
@@ -304,7 +306,7 @@ internal fun ReaderMoreHost(
 ) {
     val active = state != ReaderMoreState.CLOSED
     val density = LocalDensity.current
-    val circlePx = with(density) { pdfChromeControlSize(MoreCircleSize).toPx() }
+    val circlePx = with(density) { pdfChromeControlSize(PdfChromeButtonSize).toPx() }
     val menuWidthPx = with(density) { MoreMenuWidth.toPx() }
     // Expose preparing callback without unstable remember of lambda identity issues
     // (parent passes stable lambda).
@@ -543,12 +545,11 @@ internal fun ReaderMoreHost(
             },
     ) {
         if (!active && !closing) {
-            MoreCircleButton(
+            FloatingChromeButton(
+                icon = Icons.Filled.MoreVert,
                 contentDescription = contentDescription,
                 onClick = onToggleOpen,
-                modifier = Modifier
-                    .size(pdfChromeControlSize(MoreCircleSize))
-                    .align(Alignment.TopEnd),
+                modifier = Modifier.align(Alignment.TopEnd).testTag("pdf-more-button"),
             )
         } else {
             // ── MAIN — never de-emphasized, never moved under nested popover ─
@@ -603,18 +604,12 @@ internal fun ReaderMoreHost(
                             },
                         )
                         Box(
-                            modifier = Modifier
-                                .size(pdfChromeControlSize(MoreCircleSize))
+                            Modifier.size(pdfChromeControlSize(PdfChromeButtonSize))
                                 .align(Alignment.TopEnd)
                                 .graphicsLayer { alpha = iconAlpha },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.MoreVert,
-                                contentDescription = null,
-                                modifier = Modifier.size(MenuIconSize),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
+                            Icon(Icons.Filled.MoreVert, null, Modifier.size(MenuIconSize), tint = pdfChromePrimaryText())
                         }
                     }
                     // Block MAIN interaction while nested TOC is open (occlusion).
@@ -652,46 +647,6 @@ internal fun ReaderMoreHost(
 }
 
 /**
- * The collapsed three-dot circle: a fixed 44dp click host completely separate
- * from the morphing geometry host. Own interaction source, NO Material ripple
- * (neutral bounded press feedback only — the ripple ring must never ride the
- * container).
- */
-@Composable
-private fun MoreCircleButton(
-    contentDescription: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    Box(
-        modifier = modifier
-            .glassMaterial(
-                role = GlassMaterialRole.Control,
-                shape = CircleShape,
-                pressed = pressed,
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .semantics {
-                this.contentDescription = contentDescription.orEmpty()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Filled.MoreVert,
-            contentDescription = null,
-            modifier = Modifier.size(MenuIconSize),
-            tint = pdfChromePrimaryText(),
-        )
-    }
-}
-
-/**
  * MAIN menu content: six level-1 rows. Lightweight sections expand INLINE
  * inside this same card. Child option text left edge aligns with the MAIN
  * title column. Every row reports boundsInRoot() continuously for nested
@@ -707,6 +662,9 @@ private fun MainMenuContent(
     plainMenuItems: List<PdfChromeMenuItem>,
     readingModeOptions: List<PdfChromeMenuOption>,
     topBarModeOptions: List<PdfChromeMenuOption>,
+    /** Null hides the row: the control only appears where inversion can act. */
+    invertPagesEnabled: Boolean? = null,
+    onToggleInvertPages: (() -> Unit)? = null,
     readingModeProgress: Float,
     topBarProgress: Float,
     readingModeExpandedHeightPx: Float,
@@ -750,7 +708,8 @@ private fun MainMenuContent(
                         indentLabel = true,
                         rowHeight = MenuOptionRowHeight,
                         labelSize = M1racleReaderTypography.labelLarge.fontSize,
-                        labelWeight = FontWeight.Normal,
+                        // 400 for the resting row, 600 for the chosen one.
+                        labelWeight = if (opt.selected) FontWeight.SemiBold else FontWeight.Normal,
                         onClick = {
                             opt.onClick()
                             onSectionToggle(ReaderMoreState.INLINE_READING_MODE)
@@ -785,11 +744,25 @@ private fun MainMenuContent(
                         indentLabel = true,
                         rowHeight = MenuOptionRowHeight,
                         labelSize = M1racleReaderTypography.labelLarge.fontSize,
-                        labelWeight = FontWeight.Normal,
+                        // 400 for the resting row, 600 for the chosen one.
+                        labelWeight = if (opt.selected) FontWeight.SemiBold else FontWeight.Normal,
                         onClick = {
                             opt.onClick()
                             onSectionToggle(ReaderMoreState.INLINE_READING_UI)
                         },
+                    )
+                }
+                if (invertPagesEnabled != null && onToggleInvertPages != null) {
+                    PdfChromeMenuRow(
+                        icon = null,
+                        label = "页面反色",
+                        checked = invertPagesEnabled,
+                        chevron = false,
+                        indentLabel = true,
+                        rowHeight = MenuOptionRowHeight,
+                        labelSize = M1racleReaderTypography.labelLarge.fontSize,
+                        labelWeight = if (invertPagesEnabled) FontWeight.SemiBold else FontWeight.Normal,
+                        onClick = onToggleInvertPages,
                     )
                 }
             }

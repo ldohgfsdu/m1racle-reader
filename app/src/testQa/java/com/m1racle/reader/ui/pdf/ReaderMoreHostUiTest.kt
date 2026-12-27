@@ -7,6 +7,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -318,6 +321,13 @@ class ReaderMoreHostUiTest {
     fun `collapsed shows one more circle`() {
         launchContent(ReaderMoreState.CLOSED)
         composeRule.onAllNodesWithContentDescription("打开菜单").assertCountEquals(1)
+        composeRule.onNodeWithTag("epub-menu-tab-toc").assertDoesNotExist()
+        composeRule.onNodeWithTag("epub-menu-tab-settings").assertDoesNotExist()
+        composeRule.onNodeWithTag("pdf-more-button").assertWidthIsEqualTo(44.dp)
+            .assertHeightIsEqualTo(44.dp).performClick()
+        assertAllLevel1Present()
+        composeRule.onNodeWithText("教材目录").performClick()
+        composeRule.onNodeWithText("暂无目录项").assertExists()
     }
 
     @Test

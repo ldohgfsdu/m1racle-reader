@@ -19,7 +19,7 @@ class GlassAuthorityContractTest {
                     assertEquals(1f, spec.foreground.contentAlpha, 0f)
                     assertEquals(spec.foreground.mutedAlpha, spec.contentMutedAlpha, 0f)
                     assertTrue(spec.surfaceColor.alpha in 0f..1f)
-                    val expectLens = role in listOf(GlassMaterialRole.Control, GlassMaterialRole.Capsule, GlassMaterialRole.SelectionLens, GlassMaterialRole.DockLens, GlassMaterialRole.Dock, GlassMaterialRole.Menu, GlassMaterialRole.SettingsCard) &&
+                    val expectLens = role != GlassMaterialRole.Dialog && role != GlassMaterialRole.ProgressiveChrome &&
                         cap == GlassCapability.FULL_OPTICAL
                     assertEquals(expectLens, spec.lensEnabled)
                 }
@@ -58,6 +58,19 @@ class GlassAuthorityContractTest {
     }
 
     @Test
+    fun `markdown chrome does not own blur tint literals`() {
+        val gradient = appSource("ui/viewer/ReaderGradient.kt")
+        assertTrue(gradient.contains("GlassMaterialRole.ProgressiveChrome"))
+        assertFalse(gradient.contains("0.62f"))
+        // The 16dp collapsed edge extent is geometry, not a local blur recipe.
+        assertTrue(gradient.contains("spec.blur.toPx()"))
+        assertTrue(gradient.contains("blur(blurPx)"))
+        assertFalse(gradient.contains("blur(16.dp"))
+        assertTrue(gradient.contains("pageColor.copy(alpha = spec.surfaceColor.alpha)"))
+
+    }
+
+    @Test
     fun `dialogs and file menus stay outside the glass topology`() {
         val dialog = appSource("ui/material/GlassAlertDialog.kt")
         assertTrue(dialog.contains("GlassMaterialRole.Dialog"))
@@ -69,6 +82,9 @@ class GlassAuthorityContractTest {
         assertFalse(row.contains("GlassMaterialEngine"))
         assertFalse(row.contains("GlassMaterialRole.Dock"))
         assertFalse(row.contains(".glassMaterial("))
+        val viewer = appSource("ui/viewer/ViewerScreen.kt")
+        assertTrue(viewer.contains("sampleBackdrop = false"))
+        assertTrue(viewer.contains("GlassMaterialRole.ExpandedMenu"))
     }
 
     @Test
@@ -95,8 +111,7 @@ class GlassAuthorityContractTest {
         val outlinedIcons = Regex("leadingIcon\\s*=\\s*\\{ Icon\\(Icons\\.Outlined\\.").findAll(source).count()
         val divider = source.indexOf("HorizontalDivider(")
         val remove = source.indexOf("Icons.Outlined.RemoveCircleOutline")
-        // Four actions remain after "编辑正文" retired with the Markdown reader.
-        return outlinedIcons >= 4 && divider >= 0 && remove > divider
+        return outlinedIcons >= 5 && divider >= 0 && remove > divider
     }
 
     private fun appSource(relative: String): String =

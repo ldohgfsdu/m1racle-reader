@@ -3,6 +3,7 @@ package com.m1racle.reader.pdf.export
 import android.content.Context
 import android.net.Uri
 import com.m1racle.reader.pdf.PdfBoxRuntime
+import com.m1racle.reader.pdf.PdfPageRangeStructure
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
@@ -335,7 +336,9 @@ class PdfSplitExporter internal constructor(
                 )
             }
             throwIfExportCancelled(cancellation, jobActive)
-            PdfImportedPageLinks.isolate(source, destination, part.sourceRange.startPageIndex)
+            PdfPageRangeStructure.preserve(source, destination, part.sourceRange.startPageIndex) {
+                throwIfExportCancelled(cancellation, jobActive)
+            }
             destination.save(localPdf)
         }
 

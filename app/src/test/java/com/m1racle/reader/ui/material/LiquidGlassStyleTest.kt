@@ -1,13 +1,13 @@
 package com.m1racle.reader.ui.material
 
-import com.m1racle.reader.design.RadixColors
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.*
 import org.junit.Test
 
 class LiquidGlassStyleTest {
     @Test
-    fun `visible dock is the sole material processed before lens refraction`() {
+    fun `visible dock uses its own press refraction before capture`() {
         for (dark in listOf(false, true)) {
             val env = GlassEnvironment.app(dark)
             val dock = GlassMaterialEngine.resolve(GlassMaterialRole.Dock, env)
@@ -15,11 +15,15 @@ class LiquidGlassStyleTest {
                 interaction = GlassInteractionState.PRESSED)
             assertEquals(dock.surfaceColor, held.surfaceColor)
             assertEquals(dock.blur, held.blur)
-            assertEquals(8.dp, dock.lensHeight)
-            assertEquals(24.dp, dock.lensAmount)
-            assertEquals(dock.lensHeight, held.lensHeight)
-            assertEquals(dock.lensAmount, held.lensAmount)
-            assertEquals(dock.highlightColor, held.highlightColor)
+            assertEquals(16.dp, dock.lensHeight)
+            assertEquals(32.dp, dock.lensAmount)
+            assertEquals(16.dp, held.lensHeight)
+            assertEquals(32.dp, held.lensAmount)
+            assertTrue(held.depthEffect)
+            assertFalse(held.chromaticAberration)
+            assertFalse(dock.libraryHighlight)
+            assertEquals(Color.White.copy(alpha = if (dark) .78f else .96f), dock.highlightColor)
+            assertEquals(Color.White, held.highlightColor)
             assertTrue(dock.vibrancy)
             assertFalse(GlassMaterialEngine.resolve(GlassMaterialRole.SelectionLens, env).vibrancy)
             assertFalse(GlassMaterialRole.entries.any { it.name == "DockLensContent" })
@@ -27,29 +31,28 @@ class LiquidGlassStyleTest {
     }
 
     @Test
-    fun `dock preserves pdf optics and transmission with reference specific tint and contour`() {
+    fun `dock optics use their own blur and rim while preserving pdf control transmission`() {
         for (dark in listOf(false, true)) {
             val env = GlassEnvironment.app(dark)
             val dock = GlassMaterialEngine.resolve(GlassMaterialRole.Dock, env)
             val selection = GlassMaterialEngine.resolve(GlassMaterialRole.SelectionLens, env)
             val control = GlassMaterialEngine.resolve(GlassMaterialRole.Control, env)
             val capsule = GlassMaterialEngine.resolve(GlassMaterialRole.Capsule, env)
-            assertEquals(control.blur, dock.blur)
-            assertEquals(control.surfaceColor.alpha, dock.surfaceColor.alpha, 0f)
-            assertEquals(if (dark) RadixColors.GrayDark9 else androidx.compose.ui.graphics.Color.White,
-                dock.surfaceColor.copy(alpha = 1f))
-            assertEquals(control.lensHeight, dock.lensHeight)
-            assertEquals(control.lensAmount, dock.lensAmount)
-            assertEquals(if (dark) 0.60f else 0.90f, dock.highlightColor.alpha, 0.004f)
-            assertEquals(control.highlightWidth, dock.highlightWidth)
-            assertEquals(control.shadow, dock.shadow)
-            assertEquals(control.shadowColor, dock.shadowColor)
+            assertEquals(5.dp, dock.blur)
+            assertEquals(Color(if (dark) 0xFF000000 else 0xFFF5F5F5).copy(alpha = if (dark) .30f else .42f), dock.surfaceColor)
+            assertEquals(16.dp, dock.lensHeight)
+            assertEquals(32.dp, dock.lensAmount)
+            assertEquals(Color.White.copy(alpha = if (dark) .78f else .96f), dock.highlightColor)
+            assertEquals(0.5.dp, dock.highlightWidth)
+            assertEquals(12.dp, dock.shadow)
+            assertEquals(0.10f, dock.shadowColor.alpha, 0.004f)
+            assertFalse(dock.libraryShadow)
             assertEquals(control.vibrancy, dock.vibrancy)
             assertEquals(0.dp, selection.blur)
-            assertEquals(4.dp, control.blur)
+            assertEquals(16.dp, control.blur)
             assertEquals(control.blur, capsule.blur)
             assertEquals(control.surfaceColor, capsule.surfaceColor)
-            assertEquals(if (dark) 0.22f else 0.32f, control.surfaceColor.alpha, 1f / 255f)
+            assertEquals(if (dark) 0.56f else 0.62f, control.surfaceColor.alpha, 1f / 255f)
             for (state in GlassInteractionState.entries) {
                 assertEquals(dock.blur, GlassMaterialEngine.resolve(
                     GlassMaterialRole.Dock, env, interaction = state).blur)
@@ -73,6 +76,8 @@ class LiquidGlassStyleTest {
                 assertEquals(control.lensAmount, capsule.lensAmount)
                 assertEquals(control.highlightColor, capsule.highlightColor)
                 assertEquals(control.shadow, capsule.shadow)
+                assertEquals(0.dp, capsule.innerShadow)
+                assertEquals(control.innerShadow, capsule.innerShadow)
                 assertFalse(capsule.chromaticAberration)
                 assertTrue(capsule.highlightColor.alpha > 0f)
                 assertTrue(capsule.lensAmount > 0.dp)
@@ -87,8 +92,10 @@ class LiquidGlassStyleTest {
             val idle = GlassMaterialEngine.resolve(GlassMaterialRole.SelectionLens, env)
             assertEquals(0.06f, idle.surfaceColor.alpha, 0.004f)
             assertEquals(0.dp, idle.blur)
-            assertEquals(0.dp, idle.lensHeight)
-            assertEquals(0.dp, idle.lensAmount)
+            assertEquals(2.dp, idle.lensHeight)
+            assertEquals(4.dp, idle.lensAmount)
+            assertTrue(idle.depthEffect)
+            assertFalse(idle.chromaticAberration)
             assertEquals(0.dp, idle.shadow)
             assertEquals(0f, idle.highlightColor.alpha, 0f)
             for (state in listOf(GlassInteractionState.PRESSED, GlassInteractionState.DRAGGING)) {
@@ -97,7 +104,7 @@ class LiquidGlassStyleTest {
                 assertEquals(0f, pressed.surfaceColor.alpha, 0f)
                 assertEquals(4.dp, pressed.lensHeight)
                 assertEquals(6.dp, pressed.lensAmount)
-                assertEquals(1f, pressed.highlightColor.alpha, 0f)
+                assertEquals(Color.White.copy(alpha = .48f), pressed.highlightColor)
                 assertEquals(3.dp, pressed.innerShadow)
                 assertEquals(1f, pressed.scale, 0f) // pickup has one owner in GlassDock
                 for (capability in listOf(GlassCapability.BLUR_ONLY, GlassCapability.SOLID_FALLBACK)) {
@@ -112,37 +119,37 @@ class LiquidGlassStyleTest {
         }
     }
     @Test
-    fun `dock pickup has a broad optical rim without changing compact segmented lenses`() {
+    fun `dock pickup has a shallow optical rim without changing compact segmented lenses`() {
         for (dark in listOf(false, true)) {
             val env = GlassEnvironment.app(dark)
             val idle = GlassMaterialEngine.resolve(GlassMaterialRole.DockLens, env)
-            assertEquals(0.dp, idle.blur)
+            assertEquals(5.dp, idle.blur)
             assertEquals(0.dp, idle.lensHeight)
-            assertEquals(0f, idle.highlightColor.alpha, 0f)
+            assertEquals(Color.White.copy(alpha = 0f), idle.highlightColor)
             val held = GlassMaterialEngine.resolve(GlassMaterialRole.DockLens, env,
                 interaction = GlassInteractionState.PRESSED)
-            assertEquals(16.dp, held.lensHeight)
-            assertEquals(8.dp, held.lensAmount)
-            assertEquals(4.dp, held.innerShadow)
-            assertEquals(0f, held.surfaceColor.alpha, 0f)
+            assertEquals(5.dp, held.lensHeight)
+            assertEquals(3.dp, held.lensAmount)
+            assertEquals(0.dp, held.innerShadow)
+            assertTrue(held.depthEffect)
+            assertEquals(idle.surfaceColor.alpha, held.surfaceColor.alpha, 0f)
             assertFalse(held.vibrancy)
-            assertTrue(held.chromaticAberration)
+            assertFalse(held.chromaticAberration)
         }
     }
 
     @Test
-    fun `dock dispersion is sub dp at the maximum bend in either stationary or dragging state`() {
+    fun `dock avoids dispersion even with refraction support`() {
         for (dark in listOf(false, true)) {
             val env = GlassEnvironment.app(dark)
             for (state in listOf(GlassInteractionState.PRESSED, GlassInteractionState.DRAGGING)) {
                 val lens = GlassMaterialEngine.resolve(GlassMaterialRole.DockLens, env, interaction = state)
-                assertTrue(lens.chromaticAberrationStrength > 0f)
-                assertTrue("spectral separation must stay below one dp",
-                    2f * lens.lensAmount.value * lens.chromaticAberrationStrength < 1f)
+                assertFalse(lens.chromaticAberration)
             }
             val limited = GlassMaterialEngine.resolve(GlassMaterialRole.DockLens, env,
                 GlassCapability.BLUR_ONLY, GlassInteractionState.PRESSED)
-            assertEquals(0f, limited.chromaticAberrationStrength, 0f)
+            assertFalse(limited.chromaticAberration)
+            assertEquals(0.dp, limited.lensAmount)
         }
     }
 
@@ -151,14 +158,14 @@ class LiquidGlassStyleTest {
         for (dark in listOf(false, true)) {
             val control = liquidGlassStyle(GlassMaterialRole.Control, dark)
             val panel = liquidGlassStyle(GlassMaterialRole.ExpandedMenu, dark)
-            assertEquals(4.dp, control.blur)
-            assertEquals(8.dp, control.lensHeight)
-            assertEquals(24.dp, control.lensAmount)
-            assertEquals(24.dp, panel.blur)
-            assertEquals(0.dp, panel.lensHeight)
-            assertEquals(0.dp, panel.lensAmount)
+            assertEquals(16.dp, control.blur)
+            assertEquals(4.dp, control.lensHeight)
+            assertEquals(3.dp, control.lensAmount)
+            assertEquals(22.dp, panel.blur)
+            assertEquals(4.dp, panel.lensHeight)
+            assertEquals(2.dp, panel.lensAmount)
             assertTrue(panel.tint.alpha > control.tint.alpha)
-            assertEquals(0.90f, panel.tint.alpha, 1f / 255f)
+            assertEquals(if (dark) 0.84f else 0.80f, panel.tint.alpha, 1f / 255f)
             assertTrue(control.shadowAlpha > 0f)
             assertTrue(panel.shadowAlpha > 0f)
         }
@@ -168,6 +175,19 @@ class LiquidGlassStyleTest {
         assertEquals(light.blur, dark.blur)
         assertEquals(light.lensAmount, dark.lensAmount)
         assertEquals(light, liquidGlassStyle(GlassMaterialRole.Control, false))
+    }
+
+    @Test
+    fun `measured controls keep the same proportion of rim at common sizes`() {
+        val height = liquidGlassStyle(GlassMaterialRole.Control, false).lensHeight.value
+        val referenceRatio = height / 56f
+        for (size in listOf(32f, 56f, 72f)) {
+            val ratio = height * glassOpticalScale(size) / size
+            assertEquals(referenceRatio, ratio, referenceRatio * 0.05f + 1e-6f)
+        }
+        assertEquals(0.6f, glassOpticalScale(16f), 0f)
+        assertEquals(1.8f, glassOpticalScale(220f), 0f)
+        assertEquals(1f, glassOpticalScale(48f, 48f), 0f)
     }
 
 }

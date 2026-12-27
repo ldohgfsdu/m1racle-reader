@@ -224,8 +224,35 @@ class PageRangeParserTest {
         val name = outcome.parts.first().outputName
         assertTrue(
             "name is ${name.toByteArray(Charsets.UTF_8).size} bytes",
-            name.toByteArray(Charsets.UTF_8).size <= 200,
+            name.toByteArray(Charsets.UTF_8).size <= PageRangeParser.MAX_NAME_BYTES + 4,
         )
         assertTrue(name.endsWith(".pdf"))
+    }
+
+    @Test
+    fun `ordinals follow page order not the order the list happens to be in`() {
+        val parts = listOf(
+            SplitPart(1, 143, 307, "病例分析.pdf", 10),
+            SplitPart(2, 19, 26, "心肺听诊.pdf", 1),
+            SplitPart(3, 308, 315, "一般检查.pdf", 11),
+        )
+        val numbered = PageRangeParser.applyOrdinals(parts)
+        assertEquals("02_病例分析.pdf", numbered[0].outputName)
+        assertEquals("01_心肺听诊.pdf", numbered[1].outputName)
+        assertEquals("03_一般检查.pdf", numbered[2].outputName)
+        // Name order == page order, which is what a file manager sorts by.
+        assertEquals(
+            listOf("01_心肺听诊.pdf", "02_病例分析.pdf", "03_一般检查.pdf"),
+            numbered.map { it.outputName }.sorted(),
+        )
+    }
+
+    @Test
+    fun `ordinal width grows with the batch so names never sort wrong`() {
+        val parts = (1..120).map { SplitPart(it, it, it, "第${it}段.pdf") }
+        val numbered = PageRangeParser.applyOrdinals(parts)
+        assertEquals("001_第1段.pdf", numbered[0].outputName)
+        assertEquals("120_第120段.pdf", numbered[119].outputName)
+        assertEquals(numbered.map { it.outputName }, numbered.map { it.outputName }.sorted())
     }
 }

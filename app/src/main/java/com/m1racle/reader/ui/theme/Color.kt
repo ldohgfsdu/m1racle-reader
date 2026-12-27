@@ -39,8 +39,6 @@ val PaperPdfCanvas = RadixColors.Gray4
 // Blue remains local to the existing navigation selection and link roles.
 val DockSelectedLight = RadixColors.Blue11
 val DockSelectedDark = RadixColors.BlueDark10
-// Solid action fill must not inherit the lighter navigation foreground scale.
-val DockActionBackground = RadixColors.Blue9
 
 val InkBackground = RadixColors.GrayDark1
 val InkSurface = RadixColors.GrayDark2

@@ -34,35 +34,40 @@ class ReaderChromeTokensContractTest {
                 assertEquals(1f, spec.foreground.contentAlpha, 0f)
                 assertEquals(spec.contentMutedAlpha, spec.foreground.mutedAlpha, 0f)
                 val expectedBlur = when (role) {
-                    GlassMaterialRole.Dock -> 4f
-                    GlassMaterialRole.SelectionLens, GlassMaterialRole.DockLens -> 0f
-                    GlassMaterialRole.ExpandedMenu -> 24f
-                    GlassMaterialRole.Dialog -> 18f
                     GlassMaterialRole.ProgressiveChrome -> 24f
-                    else -> 4f
+                    GlassMaterialRole.Dock, GlassMaterialRole.DockLens -> 5f
+                    GlassMaterialRole.Menu -> 20f
+                    GlassMaterialRole.SelectionLens -> 0f
+                    GlassMaterialRole.ExpandedMenu -> 22f
+                    GlassMaterialRole.SettingsCard -> 14f
+                    GlassMaterialRole.Dialog -> 18f
+                    else -> 16f
                 }
                 assertEquals("$role blur", expectedBlur, spec.blur.value, 0f)
                 val expectedShadow = when (role) {
-                    GlassMaterialRole.Dock -> 8f
-                    GlassMaterialRole.SelectionLens, GlassMaterialRole.DockLens, GlassMaterialRole.ProgressiveChrome -> 0f
+                    GlassMaterialRole.ProgressiveChrome -> 0f
+                    GlassMaterialRole.Dock -> 12f
+                    GlassMaterialRole.DockLens -> 0f
+                    GlassMaterialRole.SelectionLens -> 0f
                     GlassMaterialRole.Dialog -> 18f
                     else -> 8f
                 }
                 assertEquals("$role shadow", expectedShadow, spec.shadow.value, 0f)
                 val expectedHighlightW = when (role) {
-                    GlassMaterialRole.Dialog -> 0.5f
                     GlassMaterialRole.ProgressiveChrome -> 0f
+                    GlassMaterialRole.Dialog, GlassMaterialRole.Dock, GlassMaterialRole.DockLens -> 0.5f
                     else -> 0.75f
                 }
                 assertEquals(expectedHighlightW, spec.highlightWidth.value, 0.001f)
                 val expectedHighlightA = when (role) {
-                    // The new day/night Dock reference owns its actual rail contour.
-                    GlassMaterialRole.Dock -> if (dark) 0.60f else 0.90f
-                    GlassMaterialRole.SelectionLens, GlassMaterialRole.DockLens -> 0f
+                    GlassMaterialRole.ProgressiveChrome -> 0f
+                    GlassMaterialRole.SelectionLens -> 0f
+                    GlassMaterialRole.Dock -> if (dark) .78f else .96f
+                    GlassMaterialRole.DockLens -> 0f
                     GlassMaterialRole.Dialog -> if (dark) 0.38f else 0.30f
 
-                    GlassMaterialRole.ProgressiveChrome -> 0f
-                    else -> 0.60f
+                    GlassMaterialRole.Menu -> 0.40f
+                    else -> 0.34f
                 }
                 assertEquals("$role highlight (dark=$dark)", expectedHighlightA, spec.highlightColor.alpha, 0.004f)
                 assertTrue(spec.contentDividerAlpha in 0.04f..0.08f)
@@ -79,7 +84,7 @@ class ReaderChromeTokensContractTest {
             val settings = GlassMaterialEngine.resolve(GlassMaterialRole.SettingsCard, dark)
             assertEquals(0.97f, dialog.surfaceColor.alpha, 0.002f)
             assertTrue(dialog.surfaceColor.alpha < 1f)
-            val expectedHierarchyGap = if (dark) 0.33f else 0.37f
+            val expectedHierarchyGap = if (dark) 0.13f else 0.15f
             assertEquals(expectedHierarchyGap, dialog.surfaceColor.alpha - settings.surfaceColor.alpha, 0.004f)
         }
     }
@@ -92,8 +97,8 @@ class ReaderChromeTokensContractTest {
             dark = false,
             pressed = true,
         )
-        assertEquals(0.08f, pressed.surfaceColor.alpha - rest.surfaceColor.alpha, 0.01f)
-        assertEquals(0.70f, pressed.highlightColor.alpha, 0.004f)
+        assertEquals(0.10f, pressed.surfaceColor.alpha - rest.surfaceColor.alpha, 0.01f)
+        assertEquals(0.44f, pressed.highlightColor.alpha, 0.004f)
         assertEquals(rest.blur, pressed.blur)
         assertEquals(rest.shadow, pressed.shadow)
         assertEquals(1.085f, pressed.scale, 0.001f)
@@ -135,11 +140,16 @@ class ReaderChromeTokensContractTest {
         assertTrue(engine.contains("lerp(idleSpec.surfaceColor, pressedSpec.surfaceColor, progress)"))
         assertTrue(engine.contains("pressedSpec.highlightColor.alpha - idleSpec.highlightColor.alpha"))
         assertTrue(engine.contains("colorControls("))
-        assertTrue(engine.contains("blur(blurPx)"))
+        assertTrue(engine.contains("blur((blur * opticalScale).coerceAtMost(GlassMaxBlur).toPx())"))
+        assertTrue(engine.contains("runtimeShaderEffect(\"ReaderCapsuleBlurFade\""))
         assertTrue(engine.contains("lens("))
         assertTrue(engine.contains("Highlight.Default.copy("))
         assertTrue(engine.contains("dropShadow("))
-        assertTrue(engine.contains("shadow = null"))
+        assertTrue(engine.contains("libraryShadow = recipe.libraryShadow && lensOn"))
+        assertTrue(engine.contains("shadow = if (idleSpec.libraryShadow && paintSurface)"))
+        assertTrue(engine.contains("if (role == GlassMaterialRole.Dock) LibraryShadow.Default"))
+        assertTrue(engine.contains("LibraryShadow.Default.copy(alpha = pressProgress.value"))
+        assertTrue(engine.contains("InnerShadow.Default.copy("))
         assertTrue(engine.contains("else -> GlassMaterialEngine.PressSpring"))
         assertTrue(engine.contains("layerBlock = if (pressLayerActive || layerBlock != null)"))
         assertTrue(engine.contains("layerBlock?.invoke(this)"))

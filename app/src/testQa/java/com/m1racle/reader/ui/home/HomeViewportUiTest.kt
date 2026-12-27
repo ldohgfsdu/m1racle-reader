@@ -33,6 +33,41 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class HomeViewportUiTest {
     @get:Rule val rule = createComposeRule()
+
+    @Config(qualifiers = "w720dp-h650dp")
+    @Test fun `wide home centers the content and resizing preserves the dock and list`() {
+        val width = mutableStateOf(680.dp)
+        rule.setContent {
+            M1racleReaderTheme {
+                HomeWithDock(homeUiState(docs, emptySet()), false, {}, {}, {}, {},
+                    modifier = Modifier.size(width.value, 400.dp), statusTop = 0.dp, navBottom = 0.dp)
+            }
+        }
+        val list = rule.onNodeWithTag("home-list")
+        val dock = rule.onNodeWithTag("dock-capsule", useUnmergedTree = true)
+        val density = rule.density.density
+        val importButton = rule.onNodeWithTag("dock-import", useUnmergedTree = true)
+        fun checkDock(totalWidthDp: Float, listCenter: Float) {
+            val capsule = dock.fetchSemanticsNode().boundsInRoot
+            val action = importButton.fetchSemanticsNode().boundsInRoot
+            assertEquals(totalWidthDp * density, action.right - capsule.left, 1f)
+            assertEquals(54f * density, action.width, 1f)
+            assertEquals(8f * density, action.left - capsule.right, 1f)
+            assertEquals(capsule.center.y, action.center.y, 1f)
+            assertEquals(listCenter, (capsule.left + action.right) / 2f, 1f)
+        }
+        val wideList = list.fetchSemanticsNode().boundsInRoot
+        assertEquals(560f * density, wideList.width, 1f)
+        checkDock(440f, wideList.center.x)
+        assertEquals(60f * density, wideList.left, 1f)
+
+        list.performScrollToIndex(3)
+        rule.runOnIdle { width.value = 384.dp }
+        val compactList = list.fetchSemanticsNode().boundsInRoot
+        assertEquals(384f * density, compactList.width, 1f)
+        checkDock(356f, compactList.center.x)
+        rule.onNodeWithText("document-2").assertIsDisplayed()
+    }
     private val docs = (0..30).map {
         DocumentEntity(id = "$it", displayName = "document-$it.pdf", uri = "content://test/$it.pdf",
             mimeType = "application/pdf", fileSize = 1L, lastOpenedAt = 1L, createdAt = 1L,

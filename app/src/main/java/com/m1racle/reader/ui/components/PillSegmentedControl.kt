@@ -179,14 +179,16 @@ fun PillSegmentedControl(
                 .horizontalScroll(rememberScrollState())) {
                 Box(Modifier.width(segmentWidth * labels.size).height(touchHeight)) {
                     // Only the plain track and labels are captured. The sibling lens never enters its source.
-                    GlassBackdropSource(backdrop, Modifier.alpha(0f).clearAndSetSemantics {}) {
-                        labelRow(true, trackModifier)
+                    if (optical) {
+                        GlassBackdropSource(backdrop, Modifier.alpha(0f).clearAndSetSemantics {}) {
+                            labelRow(true, trackModifier)
+                        }
                     }
                     if (optical) labelRow(false, Modifier.selectableGroup().then(dragModifier)
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
-                            if (optical && previewIndex in labels.indices) {
+                            if (previewIndex in labels.indices) {
                                 val progress = press.value.coerceIn(0f, 1f)
                                 val width = (segmentWidth - 6.dp).toPx() * (1f + 0.06f * progress)
                                 val height = (trackHeight - 6.dp).toPx() * (1f + 0.12f * progress)
@@ -199,14 +201,10 @@ fun PillSegmentedControl(
                             }
                         })
                     if (previewIndex in labels.indices) {
-                        Box(Modifier.align(AbsoluteAlignment.CenterLeft)
-                            .width(segmentWidth - 6.dp).height(trackHeight - 6.dp)
-                            .graphicsLayer {
-                                val index = if (rtl) labels.lastIndex - position.value else position.value
-                                translationX = index * slotWidthPx + with(density) { 3.dp.toPx() }
-                            }
-                            .glassMaterial(
-                                GlassMaterialRole.SelectionLens, RoundedCornerShape(50),
+                        val shape = RoundedCornerShape(50)
+                        val selection = if (optical) {
+                            Modifier.glassMaterial(
+                                GlassMaterialRole.SelectionLens, shape,
                                 pressed = pressedIndex >= 0 || dragPosition != null,
                                 sourceBackdrop = backdrop,
                                 layerBlock = {
@@ -215,6 +213,16 @@ fun PillSegmentedControl(
                                     scaleY = 1f + 0.12f * progress
                                 },
                             )
+                        } else {
+                            Modifier.background(scheme.onSurface.copy(alpha = 0.10f), shape)
+                        }
+                        Box(Modifier.align(AbsoluteAlignment.CenterLeft)
+                            .width(segmentWidth - 6.dp).height(trackHeight - 6.dp)
+                            .graphicsLayer {
+                                val index = if (rtl) labels.lastIndex - position.value else position.value
+                                translationX = index * slotWidthPx + with(density) { 3.dp.toPx() }
+                            }
+                            .then(selection)
                             .background(scheme.onSurface.copy(alpha = 0.06f *
                                 (1f - press.value.coerceIn(0f, 1f))), RoundedCornerShape(50))
                             .testTag("segment-glass-lens")

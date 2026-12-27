@@ -41,7 +41,7 @@ class PdfChromeVisibilityTest {
         rule.setContent {
             M1racleReaderTheme {
                 Box(Modifier.size(360.dp, 300.dp)) {
-                    PdfChromeVisibility(visible.value, GlassMaterialRole.Capsule,
+                    PdfChromeVisibility(rememberPdfChromeVisibility(visible.value), GlassMaterialRole.Capsule,
                         fadeIn(tween(180)), fadeOut(tween(180)),
                         modifier = Modifier.offset(50.dp, 50.dp)) {
                         Box(Modifier.size(200.dp, 44.dp).onGloballyPositioned {
@@ -97,7 +97,7 @@ class PdfChromeVisibilityTest {
         rule.setContent {
             M1racleReaderTheme {
                 Box(Modifier.size(320.dp, 260.dp)) {
-                    PdfChromeVisibility(true, GlassMaterialRole.Menu,
+                    PdfChromeVisibility(rememberPdfChromeVisibility(true), GlassMaterialRole.Menu,
                         fadeIn(tween(180)), fadeOut(tween(180))) {
                         Box(Modifier.fillMaxSize().onGloballyPositioned { content = it.boundsInRoot() })
                     }

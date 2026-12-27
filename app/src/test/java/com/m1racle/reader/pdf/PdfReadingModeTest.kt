@@ -25,10 +25,10 @@ class PdfReadingModeTest {
     }
 
     @Test
-    fun defaultIsVerticalContinuous() {
-        assertEquals(PdfReadingMode.VERTICAL_CONTINUOUS, PdfReadingMode.default())
-        assertEquals(PdfReadingMode.VERTICAL_CONTINUOUS, PdfReadingMode.fromStorage(null))
-        assertEquals(PdfReadingMode.VERTICAL_CONTINUOUS, PdfReadingMode.fromStorage(""))
+    fun defaultIsHorizontalWhileExplicitVerticalSurvives() {
+        assertEquals(PdfReadingMode.HORIZONTAL_PAGED, PdfReadingMode.default())
+        assertEquals(PdfReadingMode.HORIZONTAL_PAGED, PdfReadingMode.fromStorage(null))
+        assertEquals(PdfReadingMode.HORIZONTAL_PAGED, PdfReadingMode.fromStorage(""))
     }
 
     @Test

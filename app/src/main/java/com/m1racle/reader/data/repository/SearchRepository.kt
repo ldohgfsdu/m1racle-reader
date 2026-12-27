@@ -22,7 +22,11 @@ data class SearchResult(
     val locationKind: String,
     val location: Int,
     val indexedAt: Long,
-)
+) {
+    /** A title match resumes the document. Only an annotation identifies a specific position. */
+    val navigationAnchor: DocumentAnchor?
+        get() = anchor.takeUnless { contentType == SearchContentType.DOCUMENT }
+}
 
 /**
  * R29 single local-search boundary. Source entities are projected into the

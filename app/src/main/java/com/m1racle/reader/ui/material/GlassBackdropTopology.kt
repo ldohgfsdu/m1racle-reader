@@ -36,9 +36,10 @@ fun GlassBackdropSource(
     enabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val captureEnabled = enabled && LocalGlassCapability.current != GlassCapability.SOLID_FALLBACK
     CompositionLocalProvider(LocalGlassBackdropHost provides null) {
         Box(
-            modifier = if (enabled) modifier.layerBackdrop(backdrop) else modifier,
+            modifier = if (captureEnabled) modifier.layerBackdrop(backdrop) else modifier,
             content = content,
         )
     }

@@ -56,6 +56,7 @@ class SearchExperienceIntegrationTest {
         val initial = search.search("初始标题").single()
         assertEquals("初始标题", initial.documentTitle)
         assertEquals(DocumentAnchor.PdfPage(0), initial.anchor)
+        assertEquals(null, initial.navigationAnchor)
 
         indexDao.documentTitles["pdf"] = "解析后标题"
         search.index(document("pdf", "解析后标题", DocumentType.PDF), indexedAt = 2L)
@@ -85,6 +86,7 @@ class SearchExperienceIntegrationTest {
         val highlight = search.search("呼吸高亮").single()
         assertEquals(SearchContentType.HIGHLIGHT, highlight.contentType)
         assertEquals(DocumentAnchor.MarkdownBlock(4, 2, 8), highlight.anchor)
+        assertEquals(highlight.anchor, highlight.navigationAnchor)
         assertEquals("生理学", highlight.documentTitle)
 
         reading.updateNoteContent("md", noteId, "新笔记", updatedAt = 30L)
@@ -92,6 +94,7 @@ class SearchExperienceIntegrationTest {
         val updated = search.search("新笔记").single()
         assertEquals(30L, updated.indexedAt)
         assertEquals(DocumentAnchor.MarkdownBlock(7), updated.anchor)
+        assertEquals(updated.anchor, updated.navigationAnchor)
         assertEquals(20L, notes.rows.getValue(noteId).createdAt)
 
         reading.removeHighlight("md", highlightId)
@@ -116,15 +119,17 @@ class SearchExperienceIntegrationTest {
 
     @Test
     fun `search routes round trip canonical anchors and reuse reader authorities`() {
-        // Markdown anchors left with the Markdown reader; PDF is the surviving coordinate system.
         val pdf = DocumentAnchor.PdfPage(page = 12)
+        val markdown = DocumentAnchor.MarkdownBlock(blockIndex = 8, charStart = 1, charEnd = 5)
         assertEquals(pdf, Routes.decodeAnchor(Routes.pdfViewer("pdf", pdf).substringAfter("anchor=")))
+        assertEquals(markdown, Routes.decodeAnchor(Routes.viewer("md", markdown).substringAfter("anchor=")))
+        assertEquals("viewer/md", Routes.viewer("md"))
 
         val nav = source("ui/navigation/NavGraph.kt")
+        val viewer = source("ui/viewer/ViewerScreen.kt")
         val pdfViewer = source("ui/pdf/PdfViewerScreen.kt")
-        // The call also carries the refusal callback now, so match the prefix rather than
-        // the closed argument list.
-        assertTrue(nav.contains("openDocument(navController, document, result.anchor"))
+        assertTrue(nav.contains("openDocument(navController, document, result.navigationAnchor)"))
+        assertTrue(viewer.contains("scrollToBlockIndex("))
         assertTrue(pdfViewer.contains("viewModel.goToPage(target.page)"))
     }
 

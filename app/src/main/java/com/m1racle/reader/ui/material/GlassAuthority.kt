@@ -2,6 +2,7 @@ package com.m1racle.reader.ui.material
 
 import android.os.Build
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.m1racle.reader.data.settings.GlassMode
 
 /**
  * Where glass is shown. Only the resolver may map this onto tint/shadow/lens.
@@ -66,13 +67,29 @@ object GlassCapabilityProbe {
         else -> GlassCapability.FULL_OPTICAL
     }
 
-    fun detect(): GlassCapability = when {
-        Build.VERSION.SDK_INT < 31 -> GlassCapability.SOLID_FALLBACK
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> GlassCapability.BLUR_ONLY
-        else -> GlassCapability.FULL_OPTICAL
+    fun detect(
+        sdk: Int,
+        lowRam: Boolean,
+        powerSave: Boolean,
+        mode: GlassMode,
+    ): GlassCapability = forMode(
+        when {
+            sdk < Build.VERSION_CODES.S -> GlassCapability.SOLID_FALLBACK
+            sdk < Build.VERSION_CODES.TIRAMISU || lowRam || powerSave -> GlassCapability.BLUR_ONLY
+            else -> GlassCapability.FULL_OPTICAL
+        },
+        mode,
+    )
+
+    internal fun forMode(device: GlassCapability, mode: GlassMode): GlassCapability = when {
+        mode == GlassMode.Off -> GlassCapability.SOLID_FALLBACK
+        mode == GlassMode.BlurOnly && device == GlassCapability.FULL_OPTICAL -> GlassCapability.BLUR_ONLY
+        else -> device
     }
 }
 
 val LocalGlassEnvironment = staticCompositionLocalOf { GlassEnvironment.APP_LIGHT }
 
 val LocalGlassCapability = staticCompositionLocalOf { GlassCapability.FULL_OPTICAL }
+
+internal val LocalGlassMode = staticCompositionLocalOf { GlassMode.Auto }

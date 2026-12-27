@@ -562,7 +562,10 @@ object PdfTilePlanner {
     }
 }
 
-class PdfTileLru(private val maxBytes: Long = 56L * 1024 * 1024) {
+class PdfTileLru(
+    private val maxBytes: Long = 56L * 1024 * 1024,
+    private val onEvicted: (List<PdfTileEntry>) -> Unit = {},
+) {
     private val map = LinkedHashMap<PdfTileKey, PdfTileEntry>(16, .75f, true)
     var bytes = 0L
         private set
@@ -581,14 +584,7 @@ class PdfTileLru(private val maxBytes: Long = 56L * 1024 * 1024) {
         map.remove(entry.key)?.let { bytes -= it.byteSize }
         map[entry.key] = entry
         bytes += entry.byteSize
-        val evicted = mutableListOf<PdfTileEntry>()
-        while (bytes > maxBytes) {
-            val victim = map.entries.firstOrNull { it.key !in pinned } ?: break
-            map.remove(victim.key)
-            bytes -= victim.value.byteSize
-            evicted += victim.value
-        }
-        return evicted
+        return evictToBudget(maxBytes, pinned)
     }
 
     fun clear() {
@@ -596,22 +592,22 @@ class PdfTileLru(private val maxBytes: Long = 56L * 1024 * 1024) {
         bytes = 0
     }
 
-    /**
-     * OOM recovery hook: evict oldest entries (access order) until the cache
-     * holds at most [budgetBytes]. Never throws; called at the renderer OOM
-     * boundary so the next tile request has headroom. Returns the evicted
-     * entries (oldest first) so callers can drop them from published overlays.
-     */
-    fun trimTo(budgetBytes: Long): List<PdfTileEntry> {
-        val budget = budgetBytes.coerceAtLeast(0)
+    /** Evict in access order, including pinned tiles, when allocation needs headroom. */
+    fun trimTo(budgetBytes: Long): List<PdfTileEntry> =
+        evictToBudget(budgetBytes.coerceAtLeast(0), emptySet())
+
+    private fun evictToBudget(budget: Long, pinned: Set<PdfTileKey>): List<PdfTileEntry> {
+        if (bytes <= budget) return emptyList()
         val evicted = mutableListOf<PdfTileEntry>()
-        val it = map.entries.iterator()
-        while (bytes > budget && it.hasNext()) {
-            val entry = it.next()
-            it.remove()
+        val iterator = map.entries.iterator()
+        while (bytes > budget && iterator.hasNext()) {
+            val entry = iterator.next()
+            if (entry.key in pinned) continue
+            iterator.remove()
             bytes -= entry.value.byteSize
             evicted += entry.value
         }
+        if (evicted.isNotEmpty()) onEvicted(evicted)
         return evicted
     }
 }

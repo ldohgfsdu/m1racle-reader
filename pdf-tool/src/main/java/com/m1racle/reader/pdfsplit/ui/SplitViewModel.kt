@@ -123,6 +123,12 @@ data class SplitUiState(
     val outputTreeUri: Uri? = null,
     val outputLabel: String? = null,
     val deepVerify: Boolean = false,
+    /**
+     * Prefix every output with its reading-order number (`01_…`). On by default:
+     * workers finish out of order and CJK names sort by code point, so without it
+     * the folder listing does not follow the book.
+     */
+    val numberFiles: Boolean = true,
     val concurrencyAuto: Boolean = true,
     val concurrencyManual: Int = 2,
     val advancedExpanded: Boolean = false,
@@ -183,6 +189,7 @@ class SplitViewModel(
             outputTreeUri = outputUri,
             outputLabel = outputUri?.let { runCatching { it.lastPathSegment }.getOrNull() },
             deepVerify = saved.get<Boolean>(KEY_DEEP) ?: false,
+            numberFiles = saved.get<Boolean>(KEY_NUMBER) ?: true,
         )
     }
 
@@ -193,6 +200,7 @@ class SplitViewModel(
         saved[KEY_PER_PART] = s.rules.pagesPerPart
         saved[KEY_OUTPUT] = s.outputTreeUri?.toString()
         saved[KEY_DEEP] = s.deepVerify
+        saved[KEY_NUMBER] = s.numberFiles
     }
 
     // ── Source ──────────────────────────────────────────────────────────────
@@ -458,6 +466,12 @@ class SplitViewModel(
         persist()
     }
 
+    fun setNumberFiles(enabled: Boolean) {
+        _state.update { it.copy(numberFiles = enabled) }
+        persist()
+        schedulePreview()
+    }
+
     fun setConcurrencyAuto(auto: Boolean) {
         _state.update { it.copy(concurrencyAuto = auto) }
     }
@@ -714,10 +728,15 @@ class SplitViewModel(
             }
         }
 
-        val planned = if (knownFolder) {
-            OutputPlanner.avoidExisting(raw.parts, existing)
+        val named = if (state.numberFiles) {
+            PageRangeParser.applyOrdinals(raw.parts)
         } else {
-            OutputPlanner.Plan(raw.parts, 0)
+            raw.parts
+        }
+        val planned = if (knownFolder) {
+            OutputPlanner.avoidExisting(named, existing)
+        } else {
+            OutputPlanner.Plan(named, 0)
         }
 
         val blocked = raw.errors.isNotEmpty() || planned.parts.isEmpty()
@@ -935,5 +954,6 @@ class SplitViewModel(
         const val KEY_PER_PART = "pagesPerPart"
         const val KEY_OUTPUT = "outputDir"
         const val KEY_DEEP = "deepVerify"
+        const val KEY_NUMBER = "numberFiles"
     }
 }

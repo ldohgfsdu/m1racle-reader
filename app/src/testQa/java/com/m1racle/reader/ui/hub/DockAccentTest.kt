@@ -9,12 +9,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DockAccentTest {
-    @Test fun `import fill retains full Radix saturation in both themes`() {
+    @Test fun `independent plus lets the rail material show through in both themes`() {
         for (dark in listOf(false, true)) {
             val fill = dockImportFill(enabled = true, coolapk = false, dark = dark)
-            assertEquals(RadixColors.Blue9, fill)
-            assertEquals(1f, fill.alpha, 0f)
-            assertTrue(fill.blue - fill.red > .8f)
+            assertEquals(androidx.compose.ui.graphics.Color.Transparent, fill)
+            assertEquals(0f, fill.alpha, 0f)
             val disabled = dockImportFill(enabled = false, coolapk = false, dark = dark)
             assertEquals(disabled.red, disabled.blue, 0f)
         }

@@ -51,6 +51,7 @@ import com.m1racle.reader.core.model.DocumentAnchor
 import com.m1racle.reader.data.repository.DocumentRepository
 import com.m1racle.reader.data.repository.ReadingRepository
 import com.m1racle.reader.data.repository.SearchRepository
+import com.m1racle.reader.data.settings.ReaderSettingsRepository
 import com.m1racle.reader.share.ExternalOpenCoordinator
 import com.m1racle.reader.ui.home.HomeScreen
 import com.m1racle.reader.ui.home.HomeViewModel
@@ -67,6 +68,8 @@ import com.m1racle.reader.ui.pdf.PdfViewerScreen
 import com.m1racle.reader.ui.pdf.PdfViewerViewModel
 import com.m1racle.reader.ui.search.SearchScreen
 import com.m1racle.reader.ui.search.SearchViewModel
+import com.m1racle.reader.ui.viewer.ViewerScreen
+import com.m1racle.reader.ui.viewer.ViewerViewModel
 import java.util.UUID
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -87,22 +90,17 @@ object Routes {
     const val SEARCH = "search"
     const val DOCUMENT_TOOLS = "document-tools"
 
+    fun viewer(documentId: String, anchor: DocumentAnchor? = null): String =
+        routeWithAnchor("viewer/$documentId", anchor)
+
     fun pdfViewer(documentId: String, anchor: DocumentAnchor? = null): String =
         routeWithAnchor("pdf/$documentId", anchor)
 
     fun epubViewer(documentId: String): String = "epub/$documentId"
 
-    /**
-     * Bookmark destination, or null when [document] is not a PDF.
-     *
-     * A null return means "do not navigate": the Markdown and EPUB readers are
-     * retired, and their routes now only exist as tombstones so an old back
-     * stack can be restored. Sending a user from a bookmark tap into a
-     * tombstone would look like the document opened and then failed.
-     */
-    fun bookmark(document: DocumentEntity, target: com.m1racle.reader.data.anchor.BookmarkTarget): String? {
-        if (!document.isPdf) return null
-        return "pdf/${document.id}?anchor=${URLEncoder.encode(target.encode(), StandardCharsets.UTF_8.name())}"
+    fun bookmark(document: DocumentEntity, target: com.m1racle.reader.data.anchor.BookmarkTarget): String {
+        val base = when { document.isPdf -> "pdf"; document.isEpub -> "epub"; else -> "viewer" }
+        return "$base/${document.id}?anchor=${URLEncoder.encode(target.encode(), StandardCharsets.UTF_8.name())}"
     }
 
     fun decodeBookmark(raw: String?): com.m1racle.reader.data.anchor.BookmarkTarget? =
@@ -122,12 +120,10 @@ object Routes {
 /** 按文档类型选择既有阅读路由（Home/Library/书签跳转共用）。 */
 private fun viewerRouteFor(document: DocumentEntity, anchor: DocumentAnchor? = null): String = when (document.type) {
     DocumentType.PDF -> Routes.pdfViewer(document.id, anchor)
-    // Unreachable: openDocument returns before this for every non-PDF type. Kept exhaustive so
-    // a new document type cannot silently fall through to a reader that does not exist.
-    DocumentType.EPUB,
+    DocumentType.EPUB -> Routes.epubViewer(document.id)
     DocumentType.MARKDOWN,
     DocumentType.MARKDOWN_PACKAGE,
-    -> Routes.HOME
+    -> Routes.viewer(document.id, anchor)
 }
 
 /**
@@ -147,18 +143,7 @@ private fun openDocument(
     navController: NavHostController,
     document: DocumentEntity,
     anchor: DocumentAnchor? = null,
-    onUnsupported: () -> Unit = {},
 ) {
-    // Out-of-scope formats stay listed — their rows and reading history are user data —
-    // but they no longer open a reader. The callback exists because a tap that does
-    // nothing reads as a broken app; the caller shows why it was refused.
-    if (document.type == DocumentType.MARKDOWN ||
-        document.type == DocumentType.MARKDOWN_PACKAGE ||
-        document.type == DocumentType.EPUB
-    ) {
-        onUnsupported()
-        return
-    }
     navController.popBackStack(Routes.HOME, inclusive = false)
     navController.navigate(viewerRouteFor(document, anchor)) { launchSingleTop = true }
 }
@@ -167,6 +152,7 @@ private fun openDocument(
 fun M1racleReaderNavGraph(
     navController: NavHostController,
     repository: DocumentRepository,
+    readerSettingsRepository: ReaderSettingsRepository,
     modifier: Modifier = Modifier,
     externalOpenCoordinator: ExternalOpenCoordinator? = null,
     readingRepository: ReadingRepository? = null,
@@ -191,28 +177,18 @@ fun M1racleReaderNavGraph(
     )
     LaunchedEffect(documentOperations) { documentOperations.events.collect { snackbar.showSnackbar(it) } }
     val resources = androidx.compose.ui.platform.LocalResources.current
-    val navScope = rememberCoroutineScope()
-    // Shared refusal notice for every path that can select a retired-format row.
-    val notifyUnsupportedFormat: () -> Unit = {
-        navScope.launch {
-            snackbar.showSnackbar(resources.getString(R.string.unsupported_document_format))
-        }
-    }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) homeViewModel.onImportDocument(uri)
     }
     val launchImport = {
-        // PDF only. The gate in DocumentType.isAllowedImport still refuses
-        // anything else that arrives by intent, drag or a provider that ignores
-        // the filter; this list only stops the picker from offering formats the
-        // product does not read.
-        importLauncher.launch(arrayOf("application/pdf"))
+        importLauncher.launch(arrayOf("text/*", "application/pdf", "application/x-pdf", "application/epub+zip",
+            "application/zip", "application/x-zip", "application/x-zip-compressed", "application/octet-stream"))
     }
     LaunchedEffect(homeViewModel, resources) {
         homeViewModel.events.collect { event ->
             val message = when (event) {
                 is HomeEvent.OpenDocument -> {
-                    openDocument(navController, event.document, onUnsupported = notifyUnsupportedFormat)
+                    openDocument(navController, event.document)
                     return@collect
                 }
                 HomeEvent.UnsupportedFormat -> resources.getString(R.string.error_unsupported_format)
@@ -256,6 +232,9 @@ fun M1racleReaderNavGraph(
         visibleEntries.all { HubDestination.isTopLevelRoute(it.destination.route) }
     CompositionLocalProvider(
         com.m1racle.reader.ui.home.LocalDocumentOperations provides documentOperations,
+        com.m1racle.reader.ui.documents.LocalDocumentEditor provides { id ->
+            navController.navigate(Routes.viewer(id) + "?edit=true") { launchSingleTop = true }
+        },
     ) {
     HubDockMotionProvider(selected = selectedHub) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -281,7 +260,7 @@ fun M1racleReaderNavGraph(
                             onImport = launchImport,
                             onOpenSearch = { navController.navigate(Routes.SEARCH) },
                             onOpenDocument = { document ->
-                                openDocument(navController, document, onUnsupported = notifyUnsupportedFormat)
+                                openDocument(navController, document)
                             },
                             onNavigateHub = { destination ->
                                 // The home section's "view all" always opens the full library.
@@ -297,7 +276,7 @@ fun M1racleReaderNavGraph(
                             viewModel = libraryViewModel,
                             onOpenSearch = { navController.navigate(Routes.SEARCH) },
                             onOpenDocument = { document ->
-                                openDocument(navController, document, onUnsupported = notifyUnsupportedFormat)
+                                openDocument(navController, document)
                             },
                             onNavigateHub = { destination ->
                                 navController.navigateToHub(destination)
@@ -326,7 +305,7 @@ fun M1racleReaderNavGraph(
                             onOpenResult = { result ->
                                 scope.launch {
                                     repository.getDocumentById(result.documentId)?.let { document ->
-                                        openDocument(navController, document, result.anchor, notifyUnsupportedFormat)
+                                        openDocument(navController, document, result.navigationAnchor)
                                     }
                                 }
                             },
@@ -356,26 +335,16 @@ fun M1racleReaderNavGraph(
                             viewModel = bookmarksViewModel,
                             onOpenDocument = { bookmark ->
                                 scope.launch {
-                                    val document = repository.getDocumentById(bookmark.documentId)
-                                    if (document == null) {
-                                        // Row outlived its document; nothing to open and no route to invent.
-                                        snackbar.showSnackbar(resources.getString(R.string.error_read_failed))
-                                        return@launch
+                                    repository.getDocumentById(bookmark.documentId)?.let { document ->
+                                        val target = com.m1racle.reader.data.anchor.BookmarkTarget.decode(bookmark.anchor)
+                                            ?: com.m1racle.reader.data.anchor.BookmarkTarget(
+                                                if (document.isPdf) DocumentAnchor.PdfPage(bookmark.location)
+                                                else DocumentAnchor.MarkdownBlock((bookmark.location - 1).coerceAtLeast(0)),
+                                                scrollOffset = bookmark.offset?.toInt()?.coerceAtLeast(0) ?: 0,
+                                            )
+                                        navController.popBackStack(Routes.HOME, inclusive = false)
+                                        navController.navigate(Routes.bookmark(document, target)) { launchSingleTop = true }
                                     }
-                                    if (!document.isPdf) {
-                                        // Historical bookmark on a retired format. The row stays; the tap is refused
-                                        // here so it never reaches a tombstone destination.
-                                        snackbar.showSnackbar(resources.getString(R.string.unsupported_document_format))
-                                        return@launch
-                                    }
-                                    val target = com.m1racle.reader.data.anchor.BookmarkTarget.decode(bookmark.anchor)
-                                        ?: com.m1racle.reader.data.anchor.BookmarkTarget(
-                                            DocumentAnchor.PdfPage(bookmark.location),
-                                            scrollOffset = bookmark.offset?.toInt()?.coerceAtLeast(0) ?: 0,
-                                        )
-                                    val route = Routes.bookmark(document, target) ?: return@launch
-                                    navController.popBackStack(Routes.HOME, inclusive = false)
-                                    navController.navigate(route) { launchSingleTop = true }
                                 }
                             },
                             onNavigateHub = { destination ->
@@ -397,45 +366,124 @@ fun M1racleReaderNavGraph(
                     composable(Routes.DOCUMENT_TOOLS) {
                         com.m1racle.reader.ui.documents.DocumentToolsScreen(repository,
                             onBack = { navController.popBackStack() },
-                            onOpen = { openDocument(navController, it, onUnsupported = notifyUnsupportedFormat) })
+                            onOpen = { openDocument(navController, it) })
                     }
 
-                    // Retired readers: route registered, reader gone.
-                    //
-                    // Navigation resolves a saved back stack by route name. If these two routes
-                    // were removed outright, restoring a stack saved by a build that still had
-                    // the Markdown or EPUB reader would throw and kill the process on launch.
-                    // Keeping the route costs one screen with no state; deleting it trades a
-                    // rare crash for a smaller graph, which is the wrong trade.
                     composable(
                         route = Routes.VIEWER,
                         arguments = listOf(
-                            navArgument("documentId") { type = NavType.StringType },
+                            navArgument("documentId") {
+                                type = NavType.StringType
+                            },
                             navArgument("anchor") {
                                 type = NavType.StringType
                                 nullable = true
                                 defaultValue = null
                             },
-                            navArgument("edit") {
-                                type = NavType.StringType
-                                nullable = true
-                                defaultValue = null
-                            },
+                            navArgument("edit") { type = NavType.BoolType; defaultValue = false },
                         ),
-                    ) {
-                        UnsupportedDocumentScreen(
-                            onBack = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                    ) { entry ->
+                        val documentId = entry.arguments?.getString("documentId").orEmpty()
+                        val initialAnchor = Routes.decodeAnchor(entry.arguments?.getString("anchor"))
+                        val sessionId = remember(documentId) { "md-$documentId-${UUID.randomUUID()}" }
+                        // R23 书签中介：Markdown 使用 SCROLL_POSITION 坐标系。
+                        val bookmarkController = remember(documentId) {
+                            readingRepo?.let {
+                                com.m1racle.reader.ui.reader.ReaderBookmarkController(
+                                    readingRepository = it,
+                                    documentId = documentId,
+                                    locationKind = com.m1racle.reader.data.local.BookmarkLocationKind.SCROLL_POSITION,
+                                )
+                            }
+                        }
+                        // P0-1 标注中介：复用与 PDF 同一 Controller → Repository → Anchor 链。
+                        val highlightController = remember(documentId) {
+                            readingRepo?.let {
+                                com.m1racle.reader.ui.reader.ReaderHighlightController(
+                                    readingRepository = it,
+                                    documentId = documentId,
+                                )
+                            }
+                        }
+                        val noteController = remember(documentId) {
+                            readingRepo?.let {
+                                com.m1racle.reader.ui.reader.ReaderNoteController(
+                                    readingRepository = it,
+                                    documentId = documentId,
+                                )
+                            }
+                        }
+                        val viewerViewModel: ViewerViewModel = viewModel(
+                            factory = ViewerViewModel.Factory(
+                                documentId = documentId,
+                                repository = repository,
+                                readerSettingsRepository = readerSettingsRepository,
+                            ),
                         )
+                        // Single active session: register open/close for external replace bookkeeping.
+                        DisposableEffect(documentId, sessionId, viewerViewModel) {
+                            val c = coordinator
+                            c?.onViewerOpened(documentId, sessionId)
+                            c?.progressFlushHook = { _ ->
+                                // Markdown leave paths flush position; hook is an order barrier only.
+                            }
+                            onDispose {
+                                if (c != null && c.activeViewerSessionId.value == sessionId) {
+                                    c.progressFlushHook = null
+                                }
+                                c?.onViewerClosed(documentId, sessionId)
+                            }
+                        }
+                        CompositionLocalProvider(
+                            com.m1racle.reader.ui.documents.LocalReaderDocumentId provides documentId,
+                        ) {
+                        ViewerScreen(
+                            viewModel = viewerViewModel,
+                            repository = repository,
+                            startEditing = entry.arguments?.getBoolean("edit") == true,
+                            onEditingChanged = { entry.savedStateHandle["markdownEditing"] = it },
+                            onBack = {
+                                navController.popBackStack(Routes.HOME, inclusive = false)
+                            },
+                            bookmarkController = bookmarkController,
+                            highlightController = highlightController,
+                            noteController = noteController,
+                            initialAnchor = initialAnchor,
+                            initialBookmark = Routes.decodeBookmark(entry.arguments?.getString("anchor")),
+                        )
+                        }
                     }
 
                     composable(
                         route = Routes.EPUB_VIEWER,
                         arguments = listOf(
-                            navArgument("documentId") { type = NavType.StringType },
+                            navArgument("documentId") {
+                                type = NavType.StringType
+                            },
                         ),
-                    ) {
-                        UnsupportedDocumentScreen(
-                            onBack = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                    ) { entry ->
+                        val documentId = entry.arguments?.getString("documentId").orEmpty()
+                        val sessionId = remember(documentId) { "epub-$documentId-${UUID.randomUUID()}" }
+                        DisposableEffect(documentId, sessionId, coordinator) {
+                            val c = coordinator
+                            c?.onViewerOpened(documentId, sessionId)
+                            c?.progressFlushHook = { _ ->
+                                // EPUB leave paths flush position; hook is an order barrier only.
+                            }
+                            onDispose {
+                                if (c != null && c.activeViewerSessionId.value == sessionId) {
+                                    c.progressFlushHook = null
+                                }
+                                c?.onViewerClosed(documentId, sessionId)
+                            }
+                        }
+                        com.m1racle.reader.ui.epub.EpubReaderScreen(
+                            documentId = documentId,
+                            repository = repository,
+                            readerSettingsRepository = readerSettingsRepository,
+                            onBack = {
+                                navController.popBackStack(Routes.HOME, inclusive = false)
+                            },
                         )
                     }
 

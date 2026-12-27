@@ -10,7 +10,7 @@ class ReaderBackButtonTest {
     fun `reader back button presses the whole control without a separate ripple`() {
         val pdf = source("ui/pdf/PdfViewerScreen.kt")
         val button = pdf.substring(
-            pdf.indexOf("private fun FloatingChromeButton("),
+            pdf.indexOf("internal fun FloatingChromeButton("),
             pdf.indexOf("private fun Modifier.capsuleLocalPressHighlight("),
         )
         assertTrue(button.contains("pressed = pressed"))

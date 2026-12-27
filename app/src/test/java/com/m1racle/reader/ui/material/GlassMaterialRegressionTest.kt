@@ -18,7 +18,7 @@ import java.io.File
  * Glass Material Engine 回归：配方跟随用户确认的材质，层级与交互约束保持稳定。
  *
  * 锁定三类不变量：
- *  1. 小控件低模糊/折射，面板高可读性/无折射，Dialog 保持窗口隔离；
+ *  1. 小控件轻模糊，浮层加强文字可读性，Dialog 保持窗口隔离；
  *  2. Dark/Light 一致性：Dark 表面亮度低于 Light，同时两侧都保留 highlight 与
  *     edge separation（描边宽度 + 阴影）；
  *  3. NORMAL/PRESSED 连续性：按压只改受控通道且经 PressSpring 插值，
@@ -32,57 +32,59 @@ class GlassMaterialRegressionTest {
         GlassMaterialEngine.resolve(role, dark = dark, pressed = pressed)
 
     @Test
-    fun `dock retains pdf optics while reference tones leave reader controls unchanged`() {
+    fun `dock uses reference optics independently of reader controls`() {
         for (dark in listOf(false, true)) {
             val dock = spec(GlassMaterialRole.Dock, dark)
             val overlay = spec(GlassMaterialRole.Control, dark)
-            assertEquals(overlay.blur, dock.blur)
-            assertEquals(4.dp, overlay.blur)
-            assertEquals(overlay.surfaceColor.alpha, dock.surfaceColor.alpha, 0f)
-            assertEquals(if (dark) RadixColors.GrayDark9 else Color.White, dock.surfaceColor.copy(alpha = 1f))
+            assertEquals(5.dp, dock.blur)
+            assertEquals(16.dp, overlay.blur)
+            assertEquals(Color(if (dark) 0xFF000000 else 0xFFF5F5F5).copy(alpha = if (dark) .30f else .42f), dock.surfaceColor)
             assertEquals(if (dark) RadixColors.GrayDark3 else Color.White, overlay.surfaceColor.copy(alpha = 1f))
-            assertEquals(overlay.shadow, dock.shadow)
-            assertEquals(overlay.shadowColor, dock.shadowColor)
-            assertEquals(overlay.highlightWidth, dock.highlightWidth)
-            assertEquals(if (dark) .60f else .90f, dock.highlightColor.alpha, .004f)
-            assertEquals(.60f, overlay.highlightColor.alpha, .004f)
-            assertEquals(overlay.lensHeight, dock.lensHeight)
-            assertEquals(overlay.lensAmount, dock.lensAmount)
+            assertEquals(12.dp, dock.shadow)
+            assertEquals(0.10f, dock.shadowColor.alpha, .004f)
+            assertEquals(0.5.dp, dock.highlightWidth)
+            assertEquals(Color.White.copy(alpha = if (dark) .78f else .96f), dock.highlightColor)
+            assertEquals(.34f, overlay.highlightColor.alpha, .004f)
+            assertEquals(32.dp, dock.lensAmount)
+            assertEquals(16.dp, dock.lensHeight)
             for (role in listOf(
                 GlassMaterialRole.Menu,
                 GlassMaterialRole.SettingsCard,
             )) {
                 val plate = spec(role, dark)
                 assertTrue("$role remains readable above floating controls", plate.surfaceColor.alpha > overlay.surfaceColor.alpha)
-                assertEquals("$role/$dark blur", overlay.blur, plate.blur)
+                val mainMenu = role == GlassMaterialRole.Menu
+                assertEquals("$role/$dark blur", if (mainMenu) 20.dp else 14.dp, plate.blur)
                 assertEquals("$role/$dark contrast", 1f, plate.contrast, 0f)
                 assertEquals("$role/$dark brightness", 0f, plate.brightness, 0f)
                 assertEquals("$role/$dark saturation", 1f, plate.saturation, 0f)
                 assertTrue("$role/$dark vibrancy", plate.vibrancy)
-                assertEquals("$role/$dark lens height", 8.dp, plate.lensHeight)
-                assertEquals("$role/$dark lens amount", 24.dp, plate.lensAmount)
-                assertEquals(overlay.highlightColor, plate.highlightColor)
+                assertEquals("$role/$dark lens height", 4.dp, plate.lensHeight)
+                assertEquals("$role/$dark lens amount", 2.dp, plate.lensAmount)
+                assertEquals(if (mainMenu) 0.40f else 0.34f, plate.highlightColor.alpha, 0.004f)
                 assertEquals("$role/$dark shadow radius", overlay.shadow, plate.shadow)
             }
         }
     }
 
     @Test
-    fun `reader panels use readable liquid surfaces without refraction`() {
+    fun `the flared jump panel uses blur and readable tint without unsupported refraction`() {
         for (dark in listOf(false, true)) {
             val control = spec(GlassMaterialRole.Control, dark)
-            assertEquals(if (dark) 0.22f else 0.32f, control.surfaceColor.alpha, 0.004f)
-            assertEquals(4.dp, control.blur)
-            for (role in listOf(GlassMaterialRole.ExpandedMenu)) {
-                val panel = spec(role, dark)
-                assertEquals(0.90f, panel.surfaceColor.alpha, 0.004f)
-                assertTrue(panel.surfaceColor.alpha > control.surfaceColor.alpha)
-                assertEquals(24.dp, panel.blur)
-                assertEquals(0.dp, panel.lensHeight)
-                assertEquals(0.dp, panel.lensAmount)
-                assertEquals(control.highlightColor, panel.highlightColor)
-                assertFalse(panel.chromaticAberration)
-            }
+            assertEquals(if (dark) 0.56f else 0.62f, control.surfaceColor.alpha, 0.004f)
+            assertEquals(16.dp, control.blur)
+            val panel = GlassMaterialEngine.resolve(
+                GlassMaterialRole.ExpandedMenu,
+                GlassEnvironment.reader(dark),
+                capability = GlassCapability.BLUR_ONLY,
+            )
+            assertEquals(if (dark) 0.84f else 0.80f, panel.surfaceColor.alpha, 0.004f)
+            assertTrue(panel.surfaceColor.alpha > control.surfaceColor.alpha)
+            assertEquals(22.dp, panel.blur)
+            assertEquals(0.dp, panel.lensHeight)
+            assertEquals(0.dp, panel.lensAmount)
+            assertEquals(control.highlightColor, panel.highlightColor)
+            assertFalse(panel.chromaticAberration)
         }
     }
 
@@ -98,13 +100,13 @@ class GlassMaterialRegressionTest {
             val dock = spec(GlassMaterialRole.Dock, dark)
             val dialog = spec(GlassMaterialRole.Dialog, dark)
             assertEquals(0.06f, capsule.surfaceColor.alpha, 0.004f)
-            assertEquals(menu.surfaceColor.alpha, card.surfaceColor.alpha, 0f)
+            assertTrue(card.surfaceColor.alpha > menu.surfaceColor.alpha)
             assertTrue(control.surfaceColor.alpha < menu.surfaceColor.alpha)
             assertTrue(dock.surfaceColor.alpha < menu.surfaceColor.alpha)
             assertEquals(0.dp, capsule.blur)
-            assertEquals(control.blur, menu.blur)
-            assertEquals(4.dp, card.blur)
-            assertEquals(control.blur, dock.blur)
+            assertEquals(20.dp, menu.blur)
+            assertEquals(14.dp, card.blur)
+            assertEquals(5.dp, dock.blur)
             assertEquals(0.dp, capsule.shadow)
             assertEquals(control.shadow, menu.shadow)
             assertEquals(control.shadow, card.shadow)
@@ -115,27 +117,24 @@ class GlassMaterialRegressionTest {
     }
 
     @Test
-    fun `surface alpha values stay at promoted liquid recipe numbers`() {
-        // Dock and PDF controls share the same material endpoints.
+    fun `surface alpha values stay at soft glass recipe numbers`() {
         val expectedLight = mapOf(
-            GlassMaterialRole.Dock to 0.32f,
-            GlassMaterialRole.Control to 0.32f,
+            GlassMaterialRole.Dock to 0.42f,
+            GlassMaterialRole.Control to 0.62f,
             GlassMaterialRole.SelectionLens to 0.06f,
-            GlassMaterialRole.Menu to 0.60f,
-            GlassMaterialRole.ExpandedMenu to 0.90f,
-            GlassMaterialRole.SettingsCard to 0.60f,
+            GlassMaterialRole.Menu to 0.72f,
+            GlassMaterialRole.ExpandedMenu to 0.80f,
+            GlassMaterialRole.SettingsCard to 0.82f,
             GlassMaterialRole.Dialog to 0.97f,
-            GlassMaterialRole.ProgressiveChrome to 0.24f,
         )
         val expectedDark = mapOf(
-            GlassMaterialRole.Dock to 0.22f,
-            GlassMaterialRole.Control to 0.22f,
+            GlassMaterialRole.Dock to 0.30f,
+            GlassMaterialRole.Control to 0.56f,
             GlassMaterialRole.SelectionLens to 0.06f,
-            GlassMaterialRole.Menu to 0.64f,
-            GlassMaterialRole.ExpandedMenu to 0.90f,
-            GlassMaterialRole.SettingsCard to 0.64f,
+            GlassMaterialRole.Menu to 0.78f,
+            GlassMaterialRole.ExpandedMenu to 0.84f,
+            GlassMaterialRole.SettingsCard to 0.84f,
             GlassMaterialRole.Dialog to 0.97f,
-            GlassMaterialRole.ProgressiveChrome to 0.52f,
         )
         expectedLight.forEach { (role, alpha) ->
             // Color 分量经打包存在半精度量化（≈1/255 步进），比较必须带容差。
@@ -162,32 +161,39 @@ class GlassMaterialRegressionTest {
             assertEquals("$role dark brightness", 0f, dark.brightness, 0f)
             // highlight 双侧保留：宽度恒定、alpha 为正。
             val expectedWidth = when (role) {
-                GlassMaterialRole.Dialog -> 0.5.dp
                 GlassMaterialRole.ProgressiveChrome -> 0.dp
+                GlassMaterialRole.Dialog, GlassMaterialRole.Dock, GlassMaterialRole.DockLens -> 0.5.dp
                 else -> 0.75.dp
             }
             assertEquals("$role highlight width", expectedWidth, light.highlightWidth)
             assertEquals("$role highlight width dark", light.highlightWidth, dark.highlightWidth)
             val expectedLightHl = when (role) {
-                GlassMaterialRole.Dock -> 0.90f
-                GlassMaterialRole.SelectionLens, GlassMaterialRole.DockLens -> 0f
+                GlassMaterialRole.ProgressiveChrome -> 0f
+                GlassMaterialRole.SelectionLens -> 0f
+                GlassMaterialRole.Dock -> .96f
+                GlassMaterialRole.DockLens -> 0f
                 GlassMaterialRole.Dialog -> 0.30f
 
-                GlassMaterialRole.ProgressiveChrome -> 0f
-                else -> 0.60f
+                GlassMaterialRole.Menu -> 0.40f
+                else -> 0.34f
             }
             val expectedDarkHl = when (role) {
-                GlassMaterialRole.SelectionLens, GlassMaterialRole.DockLens -> 0f
+                GlassMaterialRole.ProgressiveChrome -> 0f
+                GlassMaterialRole.SelectionLens -> 0f
+                GlassMaterialRole.Dock -> .78f
+                GlassMaterialRole.DockLens -> 0f
                 GlassMaterialRole.Dialog -> 0.38f
 
-                GlassMaterialRole.ProgressiveChrome -> 0f
-                else -> 0.60f
+                GlassMaterialRole.Menu -> 0.40f
+                else -> 0.34f
             }
             assertEquals(expectedLightHl, light.highlightColor.alpha, 0.004f)
             assertEquals(expectedDarkHl, dark.highlightColor.alpha, 0.004f)
             // edge separation：阴影双侧保留，夜间更重。
-            if (role != GlassMaterialRole.ProgressiveChrome) {
-                assertTrue(light.shadowColor.alpha > 0f)
+            assertTrue(light.shadowColor.alpha > 0f)
+            if (role == GlassMaterialRole.Dock || role == GlassMaterialRole.DockLens) {
+                assertEquals(light.shadowColor, dark.shadowColor)
+            } else {
                 assertTrue(dark.shadowColor.alpha > light.shadowColor.alpha)
             }
         }
@@ -204,7 +210,10 @@ class GlassMaterialRegressionTest {
             assertEquals("$role shadow", light.shadow, dark.shadow)
             assertEquals("$role divider", light.contentDividerAlpha, dark.contentDividerAlpha, 0f)
             assertEquals("$role saturation", light.saturation, dark.saturation, 0f)
-            assertFalse("$role depthEffect", light.depthEffect || dark.depthEffect)
+            val depth = role in listOf(GlassMaterialRole.Menu, GlassMaterialRole.SelectionLens,
+                GlassMaterialRole.Dock, GlassMaterialRole.DockLens)
+            assertEquals("$role depthEffect", depth, light.depthEffect)
+            assertEquals("$role depthEffect", depth, dark.depthEffect)
             // 夜间次级内容反而更实（muted 更高），保证暗色可读性方向不被反转。
             assertTrue("$role muted", dark.contentMutedAlpha > light.contentMutedAlpha)
             assertEquals(1f, light.saturation, 0f)
@@ -218,16 +227,14 @@ class GlassMaterialRegressionTest {
                 "dark tint $role",
                 if (role == GlassMaterialRole.SelectionLens || role == GlassMaterialRole.DockLens) {
                     Color.White
+                } else if (role == GlassMaterialRole.ProgressiveChrome) {
+                    RadixColors.Black
                 } else if (role == GlassMaterialRole.Dialog) {
                     RadixColors.GrayDark1
                 } else if (role == GlassMaterialRole.Dock) {
-                    RadixColors.GrayDark9
-                } else if (role in listOf(GlassMaterialRole.Dock, GlassMaterialRole.Control, GlassMaterialRole.Capsule, GlassMaterialRole.SelectionLens, GlassMaterialRole.Menu, GlassMaterialRole.SettingsCard)) {
-                    RadixColors.GrayDark3
-                } else if (role in listOf(GlassMaterialRole.ExpandedMenu)) {
-                    RadixColors.GrayDark3
-                } else {
                     Color.Black
+                } else {
+                    RadixColors.GrayDark3
                 },
                 spec(role, dark = true).surfaceColor.copy(alpha = 1f),
             )
@@ -246,14 +253,14 @@ class GlassMaterialRegressionTest {
                 val idle = spec(role, dark)
                 val pressed = spec(role, dark, pressed = true)
                 // 受控通道增量：表面 +0.04（0.98 封顶，Dialog 会触顶）、
-                // highlight +0.10、scale ×0.965。
+                // highlight +0.10，独立控件有按压放大。
                 // （读回值含打包量化，增量比较带容差。）
                 val expectedSurfaceBoost =
                     (0.98f - idle.surfaceColor.alpha).coerceAtMost(0.04f).coerceAtLeast(0f)
                 assertEquals(
                     "$role/$dark surface boost",
                     if (role == GlassMaterialRole.Control || role == GlassMaterialRole.Capsule)
-                        .40f - idle.surfaceColor.alpha else expectedSurfaceBoost,
+                        .72f - idle.surfaceColor.alpha else expectedSurfaceBoost,
                     pressed.surfaceColor.alpha - idle.surfaceColor.alpha,
                     0.006f,
                 )
@@ -266,7 +273,7 @@ class GlassMaterialRegressionTest {
                 assertEquals("$role/$dark scale", when(role) {
                     GlassMaterialRole.Control -> 1.085f
                     GlassMaterialRole.Capsule -> 1.075f
-                    else -> .965f
+                    else -> 1f
                 }, pressed.scale, 0f)
                 assertEquals(1f, idle.scale, 0f)
                 // 其余全部通道必须原样保留 —— 按压不是换一种材质。
@@ -291,13 +298,14 @@ class GlassMaterialRegressionTest {
         val dock = spec(GlassMaterialRole.Dock)
         val dockPressed = spec(GlassMaterialRole.Dock, pressed = true)
         assertTrue(dock.vibrancy)
-        assertEquals(8.dp, dock.lensHeight)
-        assertEquals(24.dp, dock.lensAmount)
+        assertEquals(16.dp, dock.lensHeight)
+        assertEquals(32.dp, dock.lensAmount)
         assertEquals(1f, dock.scale, 0f)
         assertEquals(1f, dockPressed.scale, 0f)
-        assertEquals(dock.lensHeight, dockPressed.lensHeight)
-        assertEquals(dock.lensAmount, dockPressed.lensAmount)
-        assertEquals(dock.highlightColor, dockPressed.highlightColor)
+        assertEquals(16.dp, dockPressed.lensHeight)
+        assertEquals(32.dp, dockPressed.lensAmount)
+        assertEquals(Color.White.copy(alpha = .96f), dock.highlightColor)
+        assertEquals(Color.White, dockPressed.highlightColor)
         assertEquals(dock.surfaceColor, dockPressed.surfaceColor)
     }
 
@@ -308,9 +316,13 @@ class GlassMaterialRegressionTest {
             val pressed = spec(GlassMaterialRole.Dock, dark = dark, pressed = true)
             assertEquals(idle.surfaceColor, pressed.surfaceColor)
             assertEquals(idle.blur, pressed.blur)
-            assertEquals(idle.lensHeight, pressed.lensHeight)
-            assertEquals(idle.lensAmount, pressed.lensAmount)
-            assertEquals(idle.highlightColor, pressed.highlightColor)
+            assertEquals(16.dp, idle.lensHeight)
+            assertEquals(32.dp, idle.lensAmount)
+            assertEquals(16.dp, pressed.lensHeight)
+            assertEquals(32.dp, pressed.lensAmount)
+            assertFalse(idle.libraryHighlight)
+            assertEquals(Color.White.copy(alpha = if (dark) .78f else .96f), idle.highlightColor)
+            assertEquals(Color.White, pressed.highlightColor)
             for (held in listOf(false, true)) {
                 assertFalse(spec(GlassMaterialRole.SelectionLens, dark = dark, pressed = held).vibrancy)
                 assertTrue(spec(GlassMaterialRole.Dock, dark = dark, pressed = held).vibrancy)
@@ -319,17 +331,14 @@ class GlassMaterialRegressionTest {
     }
 
     @Test
-    fun `every surface stays dispersion free when idle pressed or expanded`() {
+    fun `soft glass avoids color fringes on every surface`() {
         for (role in roles) for (dark in listOf(false, true)) {
             for (pressed in listOf(false, true)) for (expanded in listOf(false, true)) {
                 val material = GlassMaterialEngine.resolve(role, dark, pressed, expanded)
                 assertEquals("$role dark=$dark pressed=$pressed expanded=$expanded",
-                    role in listOf(GlassMaterialRole.SelectionLens, GlassMaterialRole.DockLens), material.chromaticAberration)
-                if (role == GlassMaterialRole.ProgressiveChrome) {
-                    assertEquals(0f, material.highlightColor.alpha, 0f)
-                    assertEquals(0.dp, material.highlightWidth)
-                }
-                if (role in listOf(GlassMaterialRole.Dialog, GlassMaterialRole.ProgressiveChrome, GlassMaterialRole.ExpandedMenu)) {
+                    false,
+                    material.chromaticAberration)
+                if (role == GlassMaterialRole.Dialog) {
                     assertTrue("no strong edge lens in any state", material.lensHeight == 0.dp)
                     assertTrue("no strong refraction in any state", material.lensAmount == 0.dp)
                 }
@@ -361,7 +370,7 @@ class GlassMaterialRegressionTest {
                 // 单调插值 + 端点封闭：中间态永远落在两个端点规格之间。
                 assertTrue(surface >= prevSurface - 1e-6f && surface <= pressedSpec.surfaceColor.alpha + 1e-6f)
                 assertTrue(highlight >= prevHighlight - 1e-6f)
-                // 按压是轻微缩小（1 → 0.965），中间态落在缩小区间内。
+                // 插值落在按压的两个确定端点内。
                 assertTrue(scale >= minOf(idle.scale, pressedSpec.scale) - 1e-6f &&
                     scale <= maxOf(idle.scale, pressedSpec.scale) + 1e-6f)
                 if (pressedSpec.scale > idle.scale) assertTrue(scale >= prevScale - 1e-6f)
@@ -379,7 +388,8 @@ class GlassMaterialRegressionTest {
         val n = materialSource().replace(Regex("\\s+"), " ")
         assertTrue(n.contains("animateFloatAsState("))
         assertTrue(n.contains("else -> GlassMaterialEngine.PressSpring"))
-        assertTrue(n.contains("pressLayerActive = pressed || kotlin.math.abs(pressProgress.value) > 0.001f"))
+        assertTrue(n.contains("derivedStateOf { kotlin.math.abs(pressProgress.value) > 0.001f }"))
+        assertTrue(n.contains("pressLayerActive = idleSpec.scale != pressedSpec.scale && (pressed || moving.value)"))
         // plate 路径对 (idleSpec, pressedSpec) 做颜色插值；backdrop 路径表面用同一
         // lerp、highlight 用 alpha 混合 —— 两条路径都不允许整块替换规格。
         assertEquals(2, Regex("lerp\\(idleSpec\\.surfaceColor, pressedSpec\\.surfaceColor, progress\\)").findAll(n).count())

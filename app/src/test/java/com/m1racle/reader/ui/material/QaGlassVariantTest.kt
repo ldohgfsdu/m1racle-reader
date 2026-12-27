@@ -3,6 +3,7 @@ package com.m1racle.reader.ui.material
 import com.m1racle.reader.design.RadixColors
 import com.m1racle.reader.testing.ProductionSource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -13,6 +14,16 @@ import org.junit.Test
 class QaGlassVariantTest {
 
     private val floating = listOf(GlassMaterialRole.Control, GlassMaterialRole.Capsule, GlassMaterialRole.Dock)
+
+    @Test
+    fun dockComparisonChangesOnlyTheRailBlur() {
+        val comparison = QaGlassSelection(fourDpDockComparison = true)
+        for (role in GlassMaterialRole.entries) {
+            val expected = if (role == GlassMaterialRole.Dock) QaGlassOverride(blur = 4.dp) else null
+            assertEquals(expected, qaGlassOverride(role, comparison))
+        }
+    }
+
     private fun sel(v: QaGlassVariant, lens: QaDockNightLens = QaDockNightLens.WHITE_10) = QaGlassSelection(v, lens)
     private fun spec(role: GlassMaterialRole, dark: Boolean, qa: QaGlassSelection, pressed: Boolean = false) =
         GlassMaterialEngine.resolve(role, dark, pressed = pressed, qa = qa)
@@ -97,7 +108,7 @@ class QaGlassVariantTest {
         )
         // Baseline press is untouched.
         assertEquals(1.075f, spec(GlassMaterialRole.Capsule, false, QaGlassSelection(), pressed = true).scale, 0f)
-        assertEquals(0.40f, spec(GlassMaterialRole.Capsule, false, QaGlassSelection(), pressed = true).surfaceColor.alpha, 0.004f)
+        assertEquals(0.72f, spec(GlassMaterialRole.Capsule, false, QaGlassSelection(), pressed = true).surfaceColor.alpha, 0.004f)
         assertTrue(sel(QaGlassVariant.COOLAPK).coolapk)
         assertTrue(!sel(QaGlassVariant.SOLID_NIGHT).coolapk)
     }
@@ -143,7 +154,7 @@ class QaGlassVariantTest {
             listOf(dock, pdf, tokens).forEach { assertTrue("QaCoolapk.$name still used", !it.contains("QaCoolapk.$name")) }
         }
         assertTrue(pdf.contains("internal fun pdfChromeControlSize(production: Dp): Dp = production"))
-        assertTrue(dock.contains("Box(Modifier.size(width = 50.dp, height = 36.dp)"))
+        assertTrue(dock.contains("DockImportAction(onImportDocument, enabled = !importing, modifier = Modifier.size(minOf(dockHeight, 54.dp))"))
     }
     @Test
     fun textColorsAndPdfChromeDarkness() {
@@ -219,8 +230,8 @@ class QaGlassVariantTest {
             }
         }
         assertEquals(listOf(4f, 12f), QaUnifiedBlur.entries.map { it.radius.value })
-        // Selection lens and progressive chrome are not part of 档 3.
-        listOf(GlassMaterialRole.SelectionLens, GlassMaterialRole.ProgressiveChrome, GlassMaterialRole.ExpandedMenu, GlassMaterialRole.Dialog).forEach { role ->
+        // Compact selection, the page jump form and dialogs are outside 档 3.
+        listOf(GlassMaterialRole.SelectionLens, GlassMaterialRole.DockLens, GlassMaterialRole.ExpandedMenu, GlassMaterialRole.Dialog).forEach { role ->
             assertNull(qaGlassOverride(role, uni()))
         }
         assertEquals(Color.Black, qaGlassPrimaryText(QaGlassVariant.UNIFIED, glassDark = false))

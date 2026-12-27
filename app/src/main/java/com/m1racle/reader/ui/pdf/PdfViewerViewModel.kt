@@ -24,6 +24,8 @@ import com.m1racle.reader.core.model.OutlineImportPlan
 import com.m1racle.reader.core.model.OutlineImportRules
 import com.m1racle.reader.pdf.toPrintPageAnchors
 import com.m1racle.reader.pdf.PdfEmbeddedOutlineParser
+import com.m1racle.reader.pdf.PdfDocumentSearch
+import com.m1racle.reader.pdf.PdfSearchResult
 import com.m1racle.reader.pdf.BitmapMetadata
 import com.m1racle.reader.pdf.PageBitmapEntry
 import com.m1racle.reader.core.model.PageRenderRole
@@ -214,9 +216,18 @@ class PdfViewerViewModel(
     /** Separate renderer + LRU for sheet thumbnails (does not block main page). */
     private val thumbnailLoader = PdfThumbnailLoader(application.applicationContext)
     private val readingPrefs = PdfReadingPrefs(application.applicationContext)
+    // Page inversion is persisted app-wide; the render path reads the observable mirror.
+    init { com.m1racle.reader.ui.pdf.PdfPageInversion.enabled = readingPrefs.isInvertPages() }
     // Each newly opened PDF starts immersive; menu changes apply to this reading session.
     private val _topBarMode = MutableStateFlow(PdfTopBarMode.IMMERSIVE)
     val topBarMode: StateFlow<PdfTopBarMode> = _topBarMode.asStateFlow()
+
+    /** Toggles page inversion; persists the choice and updates the render mirror. */
+    fun toggleInvertPages() {
+        val next = !com.m1racle.reader.ui.pdf.PdfPageInversion.enabled
+        readingPrefs.setInvertPages(next)
+        com.m1racle.reader.ui.pdf.PdfPageInversion.enabled = next
+    }
 
     fun setTopBarMode(mode: PdfTopBarMode) {
         if (_topBarMode.value == mode) return
@@ -336,7 +347,7 @@ class PdfViewerViewModel(
     private val pendingContinuousPages = linkedSetOf<Int>()
     private var continuousInteractionId: Long = 0L
     private val viewportSessionTracker = PdfViewportSessionTracker()
-    private val tileCache = PdfTileLru()
+    private val tileCache = PdfTileLru(onEvicted = ::releaseEvictedTiles)
     private val tileWorkQueue = TileWorkQueue()
     private val _tileOverlaySnapshot = MutableStateFlow(TileOverlaySnapshot())
     val tileOverlaySnapshot: StateFlow<TileOverlaySnapshot> = _tileOverlaySnapshot.asStateFlow()
@@ -347,7 +358,6 @@ class PdfViewerViewModel(
     private val tileHealthTracker = TileRenderHealthTracker()
     private var latestVisibleTileKeys: Set<PdfTileKey> = emptySet()
     private var latestTilePlan: PdfTilePlan? = null
-    private var tileOverlaySequence: Long = 0L
     private var tileWorkerStartCount: Long = 0L
     private var lastTileHealthLogNanos: Long = 0L
     private val tileDocumentGeneration: Long get() = tileWorkQueue.currentGeneration()
@@ -934,14 +944,13 @@ class PdfViewerViewModel(
                     // Pin only tiles the pipeline still owns (queued/in-flight).
                     // Published overlay entries must stay evictable — pinning the
                     // snapshot itself made the victim scan a no-op and the cache
-                    // grew unbounded. Evicted keys are mirrored out of the overlay
-                    // below, so display state never resurrects freed tiles.
+                    // grew unbounded. The cache's eviction callback releases the
+                    // same keys from the pending batch and the published overlay.
+                    pendingTileSwaps[entry.key] = entry
                     val evicted = tileCache.put(
                         entry,
                         tileWorkQueue.activeKeys(),
                     )
-                    pendingTileSwaps[entry.key] = entry
-                    purgeEvictedFromOverlaySnapshot(evicted)
                     scheduleTileOverlayPublish()
                     if (isDebuggable) {
                         Log.d(
@@ -968,14 +977,11 @@ class PdfViewerViewModel(
         )
     }
 
-    /**
-     * Eviction mirror: remove LRU-evicted keys from the published overlay so
-     * (a) their bitmaps become collectable immediately and (b) the next
-     * [PdfTileLru.put] cannot see them as pinned. No-op when nothing matched.
-     */
-    private fun purgeEvictedFromOverlaySnapshot(evicted: List<PdfTileEntry>) {
-        if (evicted.isEmpty()) return
-        _tileOverlaySnapshot.value.purgedWithout(evicted.mapTo(hashSetOf()) { it.key })?.let {
+    /** Release display references even when no new tile finishes after a memory trim. */
+    private fun releaseEvictedTiles(evicted: List<PdfTileEntry>) {
+        val keys = evicted.mapTo(hashSetOf()) { it.key }
+        keys.forEach { pendingTileSwaps.remove(it) }
+        _tileOverlaySnapshot.value.purgedWithout(keys)?.let {
             _tileOverlaySnapshot.value = it
         }
     }
@@ -985,12 +991,12 @@ class PdfViewerViewModel(
         if (tilePublishJob?.isActive == true) return
         tilePublishJob = viewModelScope.launch {
             delay(TileRenderPipelinePolicy.TILE_PUBLISH_BATCH_MS)
+            if (pendingTileSwaps.isEmpty()) return@launch
             val swapNanos = System.nanoTime()
             val batch = pendingTileSwaps.values.toList()
             pendingTileSwaps.clear()
-            tileOverlaySequence += 1L
             _tileOverlaySnapshot.value = TileOverlaySnapshot(
-                sequence = tileOverlaySequence,
+                sequence = _tileOverlaySnapshot.value.sequence + 1L,
                 entries = tileCache.snapshot(),
                 publishedAtNanos = swapNanos,
             )
@@ -1662,6 +1668,11 @@ class PdfViewerViewModel(
         }
     }
 
+    suspend fun findText(query: String): PdfSearchResult {
+        val uri = documentUri ?: throw java.io.IOException("PDF is not open")
+        return PdfDocumentSearch.find(appContext, uri, query)
+    }
+
     /** Jump using 1-based page number from UI. Returns false if out of range / invalid. */
     fun jumpToHumanPage(humanPage: Int): Boolean {
         val ready = _uiState.value as? PdfViewerUiState.Ready ?: return false
@@ -2098,8 +2109,7 @@ class PdfViewerViewModel(
             tileWorkQueue.clear()
             tileWorkQueue.updateDocumentGeneration(tileWorkQueue.currentGeneration() + 1L)
             tileCache.clear()
-            tileOverlaySequence += 1L
-            _tileOverlaySnapshot.value = TileOverlaySnapshot(sequence = tileOverlaySequence)
+            _tileOverlaySnapshot.value = TileOverlaySnapshot(sequence = _tileOverlaySnapshot.value.sequence + 1L)
             latestVisibleTileKeys = emptySet()
             latestTilePlan = null
             tileHealthTracker.reset()

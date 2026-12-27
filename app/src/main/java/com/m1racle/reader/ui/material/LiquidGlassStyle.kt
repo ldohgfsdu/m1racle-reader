@@ -6,7 +6,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Shared liquid material for production surfaces. */
+private const val GlassReferenceSize = 56f
+internal val GlassMaxBlur = 24.dp
+
+/** Scale from the measured short edge, including when a panel is animating. */
+internal fun glassOpticalScale(shortEdgeDp: Float, referenceDp: Float = GlassReferenceSize): Float =
+    (shortEdgeDp / referenceDp).coerceIn(0.6f, 1.8f)
+
+/** Soft frosted surfaces with a shallow rim for production surfaces. */
 @Immutable
 internal data class LiquidGlassStyle(
     val blur: Dp,
@@ -16,57 +23,67 @@ internal data class LiquidGlassStyle(
     val shadowAlpha: Float,
     val shadow: Dp = 8.dp,
     val highlightWidth: Dp = 0.75.dp,
-    val highlightAlpha: Float = 0.60f,
+    val highlightAlpha: Float = 0.34f,
 )
 
 internal fun liquidGlassStyle(role: GlassMaterialRole, dark: Boolean): LiquidGlassStyle =
     when (role) {
         GlassMaterialRole.SelectionLens, GlassMaterialRole.DockLens -> LiquidGlassStyle(
             blur = 0.dp,
-            tint = if (dark) RadixColors.White.copy(
-                // The overlay also blends into the captured blue foreground.
-                // Keep selection quiet without washing out its text contrast.
-                alpha = if (role == GlassMaterialRole.DockLens) 0.08f else 0.06f,
-            ) else RadixColors.Black.copy(alpha = 0.06f),
-            lensHeight = 0.dp,
-            lensAmount = 0.dp,
+            tint = (if (dark) RadixColors.White else RadixColors.Black).copy(
+                alpha = when {
+                    role == GlassMaterialRole.SelectionLens -> .06f
+                    dark -> .18f
+                    else -> .08f
+                },
+            ),
+            lensHeight = if (role == GlassMaterialRole.SelectionLens) 2.dp else 0.dp,
+            lensAmount = if (role == GlassMaterialRole.SelectionLens) 4.dp else 0.dp,
             shadow = 0.dp,
             shadowAlpha = if (dark) 0.24f else 0.12f,
             highlightAlpha = 0f,
         )
         GlassMaterialRole.Dock -> LiquidGlassStyle(
-            blur = 4.dp,
-            // The night reference retains a charcoal rail even over pure black.
-            // Lift the neutral tint, keeping the same background transmission;
-            // increasing opacity would hide the reference's colored cards.
-            tint = if (dark) RadixColors.GrayDark9.copy(alpha = 0.22f) else RadixColors.White.copy(alpha = 0.32f),
-            lensHeight = 8.dp,
-            lensAmount = 24.dp,
-            shadowAlpha = if (dark) 0.24f else 0.12f,
-            // This is the actual rail contour captured by the held lens.
-            // Its light cap needs contrast without broadening the spectral rim.
-            highlightAlpha = if (dark) 0.60f else 0.90f,
+            // Keep the moving page visible through the rail even without a press.
+            blur = 5.dp,
+            tint = if (dark) Color.Black.copy(alpha = .30f) else Color(0xFFF5F5F5).copy(alpha = .42f),
+            lensHeight = 16.dp,
+            lensAmount = 32.dp,
+            shadow = 12.dp,
+            shadowAlpha = 0.10f,
+            highlightWidth = 0.5.dp,
+            highlightAlpha = if (dark) .78f else .96f,
         )
         GlassMaterialRole.Control, GlassMaterialRole.Capsule -> LiquidGlassStyle(
-            blur = 4.dp,
-            tint = if (dark) RadixColors.GrayDark3.copy(alpha = 0.22f) else RadixColors.White.copy(alpha = 0.32f),
-            lensHeight = 8.dp,
-            lensAmount = 24.dp,
+            blur = 16.dp,
+            tint = if (dark) RadixColors.GrayDark3.copy(alpha = 0.56f) else RadixColors.White.copy(alpha = 0.62f),
+            lensHeight = 4.dp,
+            lensAmount = 3.dp,
             shadowAlpha = if (dark) 0.24f else 0.12f,
         )
-        GlassMaterialRole.Menu, GlassMaterialRole.SettingsCard -> LiquidGlassStyle(
-            blur = 4.dp,
-            tint = if (dark) RadixColors.GrayDark3.copy(alpha = 0.64f) else RadixColors.White.copy(alpha = 0.60f),
-            lensHeight = 8.dp,
-            lensAmount = 24.dp,
+        GlassMaterialRole.Menu -> LiquidGlassStyle(
+            blur = 20.dp,
+            tint = if (dark) RadixColors.GrayDark3.copy(alpha = 0.78f) else RadixColors.White.copy(alpha = 0.72f),
+            lensHeight = 4.dp,
+            lensAmount = 2.dp,
+            shadowAlpha = if (dark) 0.24f else 0.12f,
+            highlightAlpha = 0.40f,
+        )
+        GlassMaterialRole.ExpandedMenu -> LiquidGlassStyle(
+            blur = 22.dp,
+            tint = if (dark) RadixColors.GrayDark3.copy(alpha = 0.84f) else RadixColors.White.copy(alpha = 0.80f),
+            lensHeight = 4.dp,
+            lensAmount = 2.dp,
             shadowAlpha = if (dark) 0.24f else 0.12f,
         )
-        else -> LiquidGlassStyle(
-            blur = 24.dp,
-            tint = if (dark) RadixColors.GrayDark3.copy(alpha = 0.90f) else RadixColors.Gray2.copy(alpha = 0.90f),
-            lensHeight = 0.dp,
-            lensAmount = 0.dp,
-            shadowAlpha = if (dark) 0.22f else 0.10f,
+        GlassMaterialRole.SettingsCard -> LiquidGlassStyle(
+            blur = 14.dp,
+            tint = if (dark) RadixColors.GrayDark3.copy(alpha = 0.84f) else RadixColors.White.copy(alpha = 0.82f),
+            lensHeight = 4.dp,
+            lensAmount = 2.dp,
+            shadowAlpha = if (dark) 0.24f else 0.12f,
         )
+        GlassMaterialRole.ProgressiveChrome -> error("The Markdown scroll edge uses a fixed gradient")
+        GlassMaterialRole.Dialog -> error("A dialog uses the window-isolated plate")
     }
 

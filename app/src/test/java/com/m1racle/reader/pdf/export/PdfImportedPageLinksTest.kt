@@ -2,6 +2,7 @@ package com.m1racle.reader.pdf.export
 
 import androidx.test.core.app.ApplicationProvider
 import com.m1racle.reader.pdf.PdfBoxRuntime
+import com.m1racle.reader.pdf.PdfPageRangeStructure
 import com.tom_roush.pdfbox.cos.COSArray
 import com.tom_roush.pdfbox.cos.COSDictionary
 import com.tom_roush.pdfbox.cos.COSInteger
@@ -80,7 +81,7 @@ class PdfImportedPageLinksTest {
                 destination.importPage(sourcePage0)
                 destination.importPage(sourcePage1)
 
-                PdfImportedPageLinks.isolate(source, destination, sourceStart0 = 0)
+                PdfPageRangeStructure.preserve(source, destination, sourceStart0 = 0)
 
                 assertSame(
                     sourceAnnotations0[0].cosObject,
@@ -182,7 +183,7 @@ class PdfImportedPageLinksTest {
                 destination.importPage(sourcePage0)
                 destination.importPage(source.getPage(1))
 
-                PdfImportedPageLinks.isolate(
+                PdfPageRangeStructure.preserve(
                     source,
                     destination,
                     sourceStart0 = 0,

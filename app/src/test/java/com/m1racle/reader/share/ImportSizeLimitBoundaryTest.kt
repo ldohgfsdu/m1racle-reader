@@ -165,81 +165,102 @@ class ImportSizeLimitBoundaryTest {
 
     @Test
     fun hint_199MiB_acceptedByBothPaths() = runBlocking {
-        assertNonPdfNeverReachesTheSizeCheck("b199", "big.md", 199L * 1024L * 1024L)
+        registerStub("b199")
+        StubContentProvider.row = listOf("big.md", 199L * 1024L * 1024L)
+        val uri = stubUri("b199")
+
+        val pathA = installRepository().importDocument(uri)
+        assertEquals(8L, (pathA as ImportResult.Success).document.fileSize)
+
+        val pathB = importerWithFakeStream(installRepository(), totalBytes = 64L * 1024L)
+            .prepare(uri, intentType = null)
+        assertTrue(pathB is PrepareOutcome.Success)
     }
 
     @Test
     fun hint_exactlyCap_acceptedByBothPaths_capIsInclusive() = runBlocking {
-        assertNonPdfNeverReachesTheSizeCheck("b200", "big.md", cap())
+        registerStub("b200")
+        StubContentProvider.row = listOf("big.md", cap())
+        val uri = stubUri("b200")
+
+        val pathA = installRepository().importDocument(uri)
+        assertEquals(8L, (pathA as ImportResult.Success).document.fileSize)
+
+        val pathB = importerWithFakeStream(installRepository(), totalBytes = 64L * 1024L)
+            .prepare(uri, intentType = null)
+        assertTrue(pathB is PrepareOutcome.Success)
     }
 
     @Test
     fun hint_capPlusOne_rejectedByBothPaths() = runBlocking {
-        assertNonPdfNeverReachesTheSizeCheck("b201", "big.md", cap() + 1L)
+        registerStub("b201")
+        StubContentProvider.row = listOf("big.md", cap() + 1L)
+        val uri = stubUri("b201")
+
+        val pathA = installRepository().importDocument(uri)
+        assertEquals(ImportResult.SourceTooLarge, pathA)
+
+        val pathB = importerWithFakeStream(installRepository(), totalBytes = 64L * 1024L)
+            .prepare(uri, intentType = null)
+        assertEquals(PrepareOutcome.TooLarge, pathB)
     }
+
+    // ── no-hint boundaries: enforcement moves to the stream side ────────────
 
     @Test
     fun noHint_streamBeyondCap_rejectedOnBothPaths_viaCopyAndDrain() = runBlocking {
         registerStub("bn1")
-        StubContentProvider.row = listOf("big.md", null)
-        StubContentProvider.serveDescriptors = false
+        StubContentProvider.row = listOf("big.md", null) // provider hides SIZE…
+        StubContentProvider.serveDescriptors = false // …and exposes no AFD/PFD hint
         val uri = stubUri("bn1")
+        // Robolectric: feed the oversized logical stream to Path A's reader.
         shadowOf(resolver).registerInputStream(uri, FakeSizedStream(cap() + 1L))
 
-        assertEquals(ImportResult.UnsupportedFormat, installRepository().importDocument(uri))
-        assertEquals(
-            PrepareOutcome.Unsupported,
-            importerWithFakeStream(installRepository(), totalBytes = cap() + 1L).prepare(uri, intentType = null),
-        )
-    }
+        val pathA = installRepository().importDocument(uri)
+        assertEquals(ImportResult.SourceTooLarge, pathA)
 
-    @Test
-    fun oversizedMarkdownIsRejectedBeforeAnySizeHandling() = runBlocking {
-        // Markdown is out of scope regardless of size, so the refusal must come from
-        // the format gate rather than from a size comparison. 33 MiB is deliberately
-        // far above any historical readable-text limit.
-        val streamBytes = 33L * 1024L * 1024L
-        registerStub("md-limit")
-        StubContentProvider.row = listOf("big.md", null)
-        StubContentProvider.type = "text/plain"
-        StubContentProvider.serveDescriptors = false
-        val uri = stubUri("md-limit")
-        shadowOf(resolver).registerInputStream(uri, FakeSizedStream(streamBytes))
-        assertEquals(ImportResult.UnsupportedFormat, installRepository().importDocument(uri))
-        assertEquals(
-            PrepareOutcome.Unsupported,
-            importerWithFakeStream(installRepository(), streamBytes).prepare(uri, intentType = null),
-        )
+        // Path B: prepare's copy loop hits the same wall through its own stream.
+        val pathB = importerWithFakeStream(installRepository(), totalBytes = cap() + 1L)
+            .prepare(uri, intentType = null)
+        assertEquals(PrepareOutcome.TooLarge, pathB)
     }
-
-    private suspend fun assertNonPdfNeverReachesTheSizeCheck(authority: String, name: String, hinted: Long) {
-        registerStub(authority)
-        StubContentProvider.row = listOf(name, hinted)
-        val uri = stubUri(authority)
-        assertEquals(ImportResult.UnsupportedFormat, installRepository().importDocument(uri))
-        val pathB = importerWithFakeStream(installRepository(), totalBytes = 64L * 1024L).prepare(uri, intentType = null)
-        assertEquals(PrepareOutcome.Unsupported, pathB)
-    }
-
-    // ── shared constant sanity ───────────────────────────────────────────────
 
     @Test
     fun noHint_streamWithinCap_acceptedOnBothPaths() = runBlocking {
         registerStub("bn2")
+        // Test the generic 200 MiB envelope with PDF. Markdown has a stricter
+        // 32 MiB readable-text limit, covered independently below.
         StubContentProvider.row = listOf("big.pdf", null)
         StubContentProvider.type = "application/pdf"
         StubContentProvider.serveDescriptors = false
         val uri = stubUri("bn2")
-        shadowOf(resolver).registerInputStream(uri, FakeSizedStream(cap()))
+        shadowOf(resolver).registerInputStream(uri, FakeSizedStream(cap())) // exact cap drains clean
 
         val pathA = installRepository().importDocument(uri)
-        assertTrue("Path A accepts a cap-sized hint-less pdf stream", pathA is ImportResult.Success)
+        assertTrue("Path A accepts a cap-sized hint-less stream", pathA is ImportResult.Success)
 
         val importer = importerWithFakeStream(installRepository(), totalBytes = cap())
         val pathB = importer.prepare(uri, intentType = null)
         assertTrue(pathB is PrepareOutcome.Success)
         importer.discardPrepared((pathB as PrepareOutcome.Success).prepared)
     }
+
+    @Test
+    fun markdownAboveReadableLimitIsRejectedAtCommit() = runBlocking {
+        registerStub("md-limit")
+        StubContentProvider.row = listOf("big.md", null)
+        StubContentProvider.type = "text/plain"
+        StubContentProvider.serveDescriptors = false
+        val uri = stubUri("md-limit")
+        shadowOf(resolver).registerInputStream(uri,
+            FakeSizedStream(DocumentRepository.MAX_MARKDOWN_BYTES.toLong() + 1))
+        assertEquals(ImportResult.UnsupportedFormat, installRepository().importDocument(uri))
+        val importer = importerWithFakeStream(installRepository(), DocumentRepository.MAX_MARKDOWN_BYTES.toLong() + 1)
+        val prepared = importer.prepare(uri, intentType = null) as PrepareOutcome.Success
+        assertTrue(importer.commitPrepared(prepared.prepared) is com.m1racle.reader.share.CommitOutcome.Failed)
+    }
+
+    // ── shared constant sanity ───────────────────────────────────────────────
 
     @Test
     fun boundaryConstant_isExactly200MiB() {

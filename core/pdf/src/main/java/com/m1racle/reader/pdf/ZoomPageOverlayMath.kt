@@ -25,9 +25,9 @@ object ZoomPageOverlayMath {
 
     fun pageTap(x: Float, width: Float, pagerMoving: Boolean, scale: Float): PageTap {
         if (pagerMoving || scale > EXIT_SCALE || width <= 0f) return PageTap.NONE
-        return when {
-            x < width * 0.14f -> PageTap.PREVIOUS
-            x > width * 0.86f -> PageTap.NEXT
+        return when (com.m1racle.reader.core.model.ReaderPagePolicy.direction(x, width)) {
+            -1 -> PageTap.PREVIOUS
+            1 -> PageTap.NEXT
             else -> PageTap.NONE
         }
     }

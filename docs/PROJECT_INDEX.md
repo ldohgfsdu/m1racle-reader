@@ -7,6 +7,11 @@
 | 主题 | 文件 | 说明 |
 |---|---|---|
 | 当前状态 | [CURRENT_STATUS.md](CURRENT_STATUS.md) | 版本、验证基线、已交付产物、设备验收状态、未决项 |
+| 阅读控件与正式包 | [READER_CONTROLS_20261227.md](READER_CONTROLS_20261227.md) | 112 PDF 独立菜单、Markdown 连续滚动、顶部胶囊和悬浮底栏 |
+| 阅读方式历史记录 | [UNIFIED_READER_20261225.md](UNIFIED_READER_20261225.md) | 111 左右翻页、上下滚动、阅读位置、底栏与同源验证 |
+| 多格式阅读恢复 | [FORMAT_RESTORE_20261225.md](FORMAT_RESTORE_20261225.md) | 110 导入、阅读、当前页编辑、格式限制和验证 |
+| 液态玻璃 | [LIQUID_GLASS_20261120.md](LIQUID_GLASS_20261120.md) | 尺寸适配、PDF 菜单与胶囊、底栏采样、显示偏好与验证 |
+| 折叠屏与底栏对照 | [FOLDABLE_ADAPTATION_20261203.md](FOLDABLE_ADAPTATION_20261203.md) | 109 内外屏适配、PDF 切屏和 8 dp / 4 dp 真机对照 |
 | PDF 选区 Acrobat 对照 | [PDF_SELECTION_ACROBAT_20261113.md](PDF_SELECTION_ACROBAT_20261113.md) | 用户参考图、实色方角手柄、边界拖动、缩放阈值与 97 验证边界 |
 | 全仓审查修复 | [AUDIT_FIXES_20261113.md](AUDIT_FIXES_20261113.md) | A1、A2、B1–B23 逐项处理、96 候选源码与产物、同源验证和设备验收边界 |
 | PDF 选字交互重做 | [PDF_SELECTION_INTERACTION_20261113.md](PDF_SELECTION_INTERACTION_20261113.md) | 95 正式包、按行字符吸附、手柄外移与 44dp 触控、拖动放大镜、未完成的实机对照 |
@@ -23,7 +28,7 @@
 | 设置品牌头与首页文件菜单（81历史） | [SETTINGS_MENU_20261024.md](SETTINGS_MENU_20261024.md) | 81 正式包、品牌头滚动折叠、实色菜单、取消路径、模拟器证据与源码冻结 |
 | 设置页纯母标品牌区（当前） | [SETTINGS_BRAND_20261025.md](SETTINGS_BRAND_20261025.md) | 82 正式包、纯母标 M、单次 Reader、深浅反色、折叠回顶与源码冻结 |
 | 会话对象 | [.memory/active_object.yaml](../.memory/active_object.yaml) | 当前 active object 的 id / status / scope |
-| 产品范围 | [PRD.md](PRD.md) | 做什么、不做什么（Markdown/PDF/EPUB 有限阅读、PDF 正文有限编辑） |
+| 产品范围 | [现行范围](PRODUCT_SCOPE_20261115.md) | 多格式阅读、独立文本编辑与 PDF 工具边界，早期需求见 [PRD](PRD.md) |
 | 界面设计规范 | [../design.md](../design.md) | 页面职责、主题排版、阅读 / 搜索 / 编辑交互、Liquid Glass、历史冲突裁决与验收边界；阶段报告仅保留来源和证据 |
 | 工程规则 | [../AGENTS.md](../AGENTS.md) | 分层、验收纪律、构建与交付规则 |
 | 发布门禁 | [../RELEASE_CHECKLIST.md](../RELEASE_CHECKLIST.md) | 公开产物前的硬门禁，含未勾选项 |
@@ -43,7 +48,7 @@
 | 本机入口等价关系（2026-10-11 标注） | `Reader构建.cmd` ≡ `reader-build-local.ps1`；`Reader模拟调试.cmd` ≡ `reader-emulator-local.ps1`（两者均为参数透传的薄包装） |
 | QA 连接测试唯一入口 | `scripts/run-qa-connected-tests.ps1`：先调用 `reader-emulator-local.ps1` 完成设备准备与 QA 构建，再执行 `:app:connectedQaAndroidTest` |
 | 玻璃材质与来源（阅读控件） | [PDF 材质统一与 RiseDiary 来源移除](OPTICAL_GLASS_20261011.md)；阅读控件统一基准；Dock以当前独立报告为准 |
-| Dock 材质与拖动（当前） | [折射、细色散与点击动画修正](DOCK_OPTICS_20261013.md)；72 色阶 / 端帽为阶段证据，折射和拖动基线见本报告；最新强调色、叠层及转场见 [87 报告](HOME_POLISH_20261029.md) |
+| Dock 材质与拖动（101 版） | [酷安 16.7.3 原库光学与真机对照](DOCK_COOLAPK_20261119.md)；历史折射和点击动画证据见 [73 报告](DOCK_OPTICS_20261013.md)，强调色和转场见 [87 报告](HOME_POLISH_20261029.md) |
 | Reader 应用图标（当前） | [87 Note 同尺寸画板](HOME_POLISH_20261029.md)，72dp、放大 12.5%、原路径及真实启动器检查；[80 历史](READER_ICON_20261024.md) |
 | 设置页品牌头（当前） | [纯母标 M、单次 Reader 与折叠验收](SETTINGS_BRAND_20261025.md)；无白底、onSurface 深浅反色，折叠为左上母标 + 设置；82正式包模拟器验收 |
 | 首页文件菜单（当前） | [实色锚定菜单与取消路径](SETTINGS_MENU_20261024.md)；Markdown 编辑入口按类型显示，危险移除独立分隔，不破坏原始文件 |

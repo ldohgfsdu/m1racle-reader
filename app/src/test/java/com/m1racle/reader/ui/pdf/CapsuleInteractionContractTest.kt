@@ -111,8 +111,11 @@ class CapsuleInteractionContractTest {
     @Test
     fun `width band interpolates linearly from pill to popover under the cap`() {
         val r = norm(capsuleRegion)
-        assertTrue(r.contains("val collapsedWidth = 200.dp.coerceAtMost(widthCap)"))
-        assertTrue(r.contains("val expandedWidth = 240.dp.coerceAtMost(widthCap)"))
+        val screen = norm(source("PdfViewerScreen.kt"))
+        assertTrue(screen.contains("val capsuleMaxWidth = minOf(chromeWidth * 0.52f, chromeWidth - controlClearance * 2)"))
+        assertTrue(screen.contains("maxWidth = capsuleMaxWidth"))
+        assertTrue(r.contains("val collapsedWidth = 200.dp.coerceAtMost(maxWidth)"))
+        assertTrue(r.contains("val expandedWidth = 240.dp.coerceAtMost(maxWidth)"))
         assertTrue(
             r.contains("val surfaceWidthDp = collapsedWidth + (expandedWidth - collapsedWidth) * fraction"),
         )

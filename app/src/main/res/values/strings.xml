@@ -2,20 +2,21 @@
 <resources>
     <string name="app_name">M1racle Reader</string>
     <string name="empty_title">暂无阅读记录</string>
-    <string name="empty_subtitle">导入 PDF 开始阅读。</string>
+    <string name="empty_subtitle">导入 PDF、Markdown、TXT、EPUB 或 ZIP 教材包。</string>
     <string name="import_file">导入文件</string>
     <string name="delete_record">删除记录</string>
     <string name="recent_reads">最近阅读</string>
     <string name="home_view_all">查看全部</string>
     <string name="reader_brand_name">Reader</string>
-    <string name="error_unsupported_format">当前版本只支持 PDF 文件</string>
+    <string name="glass_mode_title">界面材质</string>
+    <string name="glass_mode_auto">柔光玻璃</string>
+    <string name="glass_mode_reduced_transparency">减少透明度</string>
+    <string name="glass_mode_blur_only">仅模糊</string>
+    <string name="glass_mode_off">关闭</string>
+    <string name="error_unsupported_format">支持 PDF、Markdown、TXT、EPUB 和 ZIP 教材包</string>
     <string name="error_unsupported_format_detail">暂不支持此文件格式\n文件：%1$s\n类型：%2$s</string>
     <string name="error_send_multiple_not_supported">一次只能打开一个文档</string>
-    <string name="unsupported_format_title">当前版本不支持此格式</string>
-    <string name="unsupported_format_body">M1racle Reader 现专注 PDF 阅读。此文档仍保留在文库中，可随时导出。</string>
-    <string name="unsupported_format_back">返回文库</string>
-    <string name="unsupported_document_format">该格式已不在支持范围，无法打开</string>
-    <string name="error_send_text_requires_file">请分享 PDF 文件，而不是仅分享文本内容</string>
+    <string name="error_send_text_requires_file">请分享文档文件，暂不支持纯文本消息</string>
     <string name="external_open_confirm_title">打开新文档？</string>
     <string name="external_open_confirm_current_label">当前文档</string>
     <string name="external_open_confirm_new_label">新文档</string>
@@ -29,7 +30,7 @@
     <string name="pdf_previous_page">上一页</string>
     <string name="pdf_next_page">下一页</string>
     <string name="pdf_reading_mode_open">阅读方式</string>
-    <string name="pdf_reading_mode_continuous">上下连续</string>
+    <string name="pdf_reading_mode_continuous">上下滚动</string>
     <string name="pdf_reading_mode_horizontal">左右翻页</string>
     <string name="pdf_page_cd">PDF 第 %1$d 页，共 %2$d 页</string>
     <string name="pdf_capsule_progress_percent">%1$d%%</string>
@@ -111,6 +112,7 @@
     <string name="viewer_title_fallback">阅读</string>
     <string name="viewer_title_popup_cd">查看完整文档标题</string>
     <string name="viewer_empty_document">这是一个空文档</string>
+    <string name="viewer_parse_fallback_notice">无法解析 Markdown，已显示原文。</string>
     <string name="toc_title">目录</string>
     <string name="toc_open">打开目录</string>
     <string name="toc_empty">本文档暂无目录</string>
@@ -160,6 +162,8 @@
     <string name="hub_library_title">文库</string>
     <string name="hub_filter_all">全部</string>
     <string name="hub_filter_pdf">PDF</string>
+    <string name="hub_filter_markdown">文本</string>
+    <string name="hub_filter_epub">EPUB</string>
     <string name="hub_library_empty_title">暂无文档</string>
     <string name="hub_library_empty">点击底部加号导入文档。</string>
     <string name="hub_library_filter_empty_title">没有此类文档</string>
@@ -206,4 +210,12 @@
     <string name="material_comparison_section">外观预览</string>
     <string name="material_comparison_title">材质对比</string>
     <string name="material_comparison_entry_hint">在相同背景下比较玻璃效果</string>
+    <string name="pdf_find_text">搜索正文</string>
+    <string name="pdf_find_hint">输入关键词</string>
+    <string name="pdf_find_close">关闭</string>
+    <string name="pdf_find_page">第 %1$d 页</string>
+    <string name="pdf_find_empty">没有找到匹配的正文</string>
+    <string name="pdf_find_no_text">这份 PDF 没有可搜索的文字，可能是扫描件</string>
+    <string name="pdf_find_denied">这份 PDF 限制了文字提取</string>
+    <string name="pdf_find_failed">搜索失败，请稍后重试</string>
 </resources>

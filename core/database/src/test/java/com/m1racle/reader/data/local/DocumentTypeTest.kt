@@ -8,10 +8,10 @@ import org.junit.Test
 class DocumentTypeTest {
 
     @Test
-    fun resolve_pdfMime_isPdf() {
+    fun resolve_extensionlessPdfMime_isPdf() {
         assertEquals(
             DocumentType.PDF,
-            DocumentType.resolve("application/pdf", "notes.txt"),
+            DocumentType.resolve("application/pdf", "notes"),
         )
     }
 
@@ -54,29 +54,36 @@ class DocumentTypeTest {
             DocumentType.resolve("image/png", "scan.png"),
         )
         assertEquals(
-            DocumentType.MARKDOWN,
+            DocumentType.MARKDOWN_PACKAGE,
             DocumentType.resolve(null, "archive.zip"),
         )
     }
 
     @Test
-    fun isAllowedImport_acceptsPdfOnly() {
+    fun isAllowedImport_acceptsPdfAndMarkdown() {
         assertTrue(DocumentType.isAllowedImport("application/pdf", "a.pdf"))
         assertTrue(DocumentType.isAllowedImport("application/x-pdf", "scan.pdf"))
         assertTrue(DocumentType.isAllowedImport("application/octet-stream", "book.PDF"))
-        assertFalse(DocumentType.isAllowedImport("text/markdown", "a.md"))
-        assertFalse(DocumentType.isAllowedImport(null, "a.markdown"))
+        assertTrue(DocumentType.isAllowedImport("text/markdown", "a.md"))
+        assertTrue(DocumentType.isAllowedImport(null, "a.markdown"))
         assertFalse(DocumentType.isAllowedImport("image/jpeg", "photo.jpg"))
         assertFalse(DocumentType.isAllowedImport(null, "data.bin"))
     }
 
     @Test
-    fun resolve_epubIsClassifiedAsNonPdf() {
-        // The EPUB reader is retired. A shared .epub must classify as something the
-        // gate refuses, never as a type that implies a reader exists for it.
-        assertEquals(DocumentType.MARKDOWN, DocumentType.resolve("application/epub+zip", "book.bin"))
-        assertEquals(DocumentType.MARKDOWN, DocumentType.resolve(null, "book.epub"))
-        assertEquals(DocumentType.MARKDOWN, DocumentType.resolve("application/octet-stream", "book.EPUB"))
+    fun resolve_epubMimeAndExtension_isEpub() {
+        assertEquals(
+            DocumentType.EPUB,
+            DocumentType.resolve("application/epub+zip", "book.bin"),
+        )
+        assertEquals(
+            DocumentType.EPUB,
+            DocumentType.resolve("application/octet-stream", "book.EPUB"),
+        )
+        assertEquals(
+            DocumentType.EPUB,
+            DocumentType.resolve(null, "book.epub"),
+        )
     }
 
     @Test
@@ -86,7 +93,7 @@ class DocumentTypeTest {
         // so the gate refuses the pair before resolve() is even consulted.
         assertEquals(DocumentType.PDF, DocumentType.resolve("application/epub+zip", "book.pdf"))
         assertFalse(DocumentType.isAllowedImport("application/epub+zip", "book.pdf"))
-        assertFalse(DocumentType.isAllowedImport("application/epub+zip", "book.epub"))
+        assertTrue(DocumentType.isAllowedImport("application/epub+zip", "book.epub"))
         assertTrue(DocumentType.isAllowedImport("application/octet-stream", "book.pdf"))
     }
 
@@ -96,14 +103,13 @@ class DocumentTypeTest {
         // as downloads. A .pdf name wins the classification, and the gate admits it.
         assertEquals(DocumentType.PDF, DocumentType.resolve("application/zip", "book.pdf"))
         assertTrue(DocumentType.isAllowedImport("application/zip", "book.pdf"))
-        // The container MIME alone never admits anything.
-        assertFalse(DocumentType.isAllowedImport("application/zip", "book.zip"))
+        assertEquals(DocumentType.MARKDOWN_PACKAGE, DocumentType.importType("application/zip", "book.zip"))
     }
 
     @Test
-    fun isAllowedImport_refusesEpubAndOtherEbooks() {
-        assertFalse(DocumentType.isAllowedImport("application/epub+zip", "b.epub"))
-        assertFalse(DocumentType.isAllowedImport(null, "b.epub"))
+    fun isAllowedImport_acceptsEpub_rejectsOtherEbooks() {
+        assertTrue(DocumentType.isAllowedImport("application/epub+zip", "b.epub"))
+        assertTrue(DocumentType.isAllowedImport(null, "b.epub"))
         assertFalse(DocumentType.isAllowedImport(null, "b.mobi"))
         assertFalse(DocumentType.isAllowedImport(null, "b.azw3"))
     }

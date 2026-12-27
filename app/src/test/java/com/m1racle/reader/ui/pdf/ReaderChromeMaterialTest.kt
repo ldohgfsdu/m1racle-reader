@@ -19,17 +19,18 @@ import java.io.File
 class ReaderChromeMaterialTest {
 
     @Test
-    fun `nested cards share parent menu optics and preserve layered sampling`() {
+    fun `nested cards soften the parent menu pixels without a second dispersion pass`() {
         for (dark in listOf(false, true)) {
             val menu = GlassMaterialEngine.resolve(GlassMaterialRole.Menu, dark)
             val nested = GlassMaterialEngine.resolve(GlassMaterialRole.SettingsCard, dark)
-            assertEquals(menu.surfaceColor, nested.surfaceColor)
-            assertEquals(menu.blur, nested.blur)
+            assertTrue(nested.surfaceColor.alpha > menu.surfaceColor.alpha)
+            assertEquals(20.dp, menu.blur)
+            assertEquals(14.dp, nested.blur)
             assertTrue(nested.lensEnabled)
-            assertEquals(menu.lensHeight, nested.lensHeight)
-            assertEquals(menu.lensAmount, nested.lensAmount)
+            assertEquals(4.dp, nested.lensHeight)
+            assertEquals(2.dp, nested.lensAmount)
             assertEquals(menu.highlightWidth, nested.highlightWidth)
-            assertEquals(menu.highlightColor, nested.highlightColor)
+            assertFalse(nested.chromaticAberration)
             assertEquals(menu.shadowColor, nested.shadowColor)
             assertEquals("RootAndMenu", nested.backdropLayer.name)
         }
@@ -50,24 +51,24 @@ class ReaderChromeMaterialTest {
         val settings = GlassMaterialEngine.resolve(GlassMaterialRole.SettingsCard, dark = false)
         val dialog = GlassMaterialEngine.resolve(GlassMaterialRole.Dialog, dark = false)
 
-        assertEquals(0.32f, control.surfaceColor.alpha, 0.01f)
-        assertEquals(0.32f, capsule.surfaceColor.alpha, 0.01f)
-        assertEquals(0.90f, menu.surfaceColor.alpha, 0.01f)
-        assertEquals(0.60f, settings.surfaceColor.alpha, 0.01f)
+        assertEquals(0.62f, control.surfaceColor.alpha, 0.01f)
+        assertEquals(0.62f, capsule.surfaceColor.alpha, 0.01f)
+        assertEquals(0.80f, menu.surfaceColor.alpha, 0.01f)
+        assertEquals(0.82f, settings.surfaceColor.alpha, 0.01f)
         assertEquals(0.97f, dialog.surfaceColor.alpha, 0.01f)
         assertEquals(0.12f, control.shadowColor.alpha, 0.01f)
-        assertEquals(4.dp, control.blur)
-        assertEquals(24.dp, menu.blur)
+        assertEquals(16.dp, control.blur)
+        assertEquals(22.dp, menu.blur)
         assertEquals(menu.shadow, settings.shadow)
     }
 
     @Test
     fun `night frost remains translucent and uses one palette`() {
         val expected = mapOf(
-            GlassMaterialRole.Control to (0.22f to 0.60f),
-            GlassMaterialRole.Capsule to (0.22f to 0.60f),
-            GlassMaterialRole.ExpandedMenu to (0.90f to 0.60f),
-            GlassMaterialRole.SettingsCard to (0.64f to 0.60f),
+            GlassMaterialRole.Control to (0.56f to 0.34f),
+            GlassMaterialRole.Capsule to (0.56f to 0.34f),
+            GlassMaterialRole.ExpandedMenu to (0.84f to 0.34f),
+            GlassMaterialRole.SettingsCard to (0.84f to 0.34f),
             GlassMaterialRole.Dialog to (0.97f to 0.38f),
         )
         expected.forEach { (role, values) ->
@@ -86,7 +87,7 @@ class ReaderChromeMaterialTest {
 
     @Test
     fun `settings card samples exported menu material`() {
-        val menu = GlassMaterialEngine.resolve(GlassMaterialRole.ExpandedMenu, dark = false)
+        val menu = GlassMaterialEngine.resolve(GlassMaterialRole.Menu, dark = false)
         val settings = GlassMaterialEngine.resolve(GlassMaterialRole.SettingsCard, dark = false)
         assertTrue(menu.exportsForSettingsCard)
         assertEquals("RootAndMenu", settings.backdropLayer.name)
@@ -103,10 +104,15 @@ class ReaderChromeMaterialTest {
         val screen = source("PdfViewerScreen.kt")
         assertTrue(host.contains("glassMaterial("))
         assertTrue(host.contains("GlassMaterialRole.Menu"))
-        assertTrue(host.contains("GlassMaterialRole.Control"))
+        assertTrue(host.contains("FloatingChromeButton("))
+        assertTrue(host.contains("icon = Icons.Filled.MoreVert"))
+        assertFalse(host.contains("ui.epub."))
+        assertTrue(host.contains("pdfChromeControlSize(PdfChromeButtonSize)"))
         assertTrue(popover.contains("GlassMaterialRole.SettingsCard"))
-        assertTrue(screen.contains("GlassMaterialRole.Control"))
+        assertTrue(screen.substringAfter("internal fun FloatingChromeButton(")
+            .substringBefore("internal fun pdfChromeControlSize(").contains("GlassMaterialRole.Control"))
         assertTrue(screen.contains("GlassMaterialRole.Capsule"))
+        assertTrue(screen.contains("expandedRole = GlassMaterialRole.ExpandedMenu"))
         assertFalse(host.contains("drawBackdrop("))
         assertFalse(popover.contains("layerBackdrop("))
     }
@@ -184,8 +190,7 @@ class ReaderChromeMaterialTest {
         val outlinedIcons = Regex("leadingIcon\\s*=\\s*\\{ Icon\\(Icons\\.Outlined\\.").findAll(source).count()
         val divider = source.indexOf("HorizontalDivider(")
         val remove = source.indexOf("Icons.Outlined.RemoveCircleOutline")
-        // Four actions remain after "编辑正文" retired with the Markdown reader.
-        return outlinedIcons >= 4 && divider >= 0 && remove > divider
+        return outlinedIcons >= 5 && divider >= 0 && remove > divider
     }
 
     private fun source(name: String): String = appSource(
