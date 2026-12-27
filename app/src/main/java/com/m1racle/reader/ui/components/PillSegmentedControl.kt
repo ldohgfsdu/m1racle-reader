@@ -1,5 +1,8 @@
 package com.m1racle.reader.ui.components
 
+import com.m1racle.reader.ui.theme.LocalReaderDarkTheme
+import com.m1racle.reader.ui.theme.M1racleReaderTheme
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.horizontalScroll
@@ -69,10 +72,16 @@ fun PillSegmentedControl(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    stretch: Boolean = false,
+    optionTag: String? = null,
 ) {
     require(labels.isNotEmpty())
     val scheme = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp)
+    val activeText = M1racleReaderTheme.extra.link
+    val dark = LocalReaderDarkTheme.current
+    val lensFill = if (dark) scheme.surfaceContainerHighest else scheme.surface
+    val trackFill = if (dark) scheme.surfaceContainer else scheme.surfaceContainerHigh
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val textSizes = labels.map { measurer.measure(it, style = style, softWrap = false).size }
@@ -104,7 +113,9 @@ fun PillSegmentedControl(
     BoxWithConstraints(modifier.height(touchHeight)) {
         // Ordinary phone widths show the whole group, including its last option
         // and both rounded ends. At accessibility sizes keep full text scrollable.
-        val segmentWidth = if (density.fontScale <= 1.3f && maxWidth / labels.size >= 56.dp) {
+        val segmentWidth = if (stretch && constraints.hasBoundedWidth && maxWidth / labels.size >= naturalSegmentWidth) {
+            maxWidth / labels.size
+        } else if (density.fontScale <= 1.3f && maxWidth / labels.size >= 56.dp) {
             naturalSegmentWidth.coerceAtMost(maxWidth / labels.size)
         } else naturalSegmentWidth
         val slotWidthPx = with(density) { segmentWidth.toPx() }
@@ -142,7 +153,7 @@ fun PillSegmentedControl(
         val optical = LocalGlassCapability.current == GlassCapability.FULL_OPTICAL
         val trackModifier = Modifier.drawBehind {
             val height = trackHeight.toPx()
-            drawRoundRect(scheme.surfaceContainerHigh, Offset(0f, (size.height - height) / 2f),
+            drawRoundRect(trackFill, Offset(0f, (size.height - height) / 2f),
                 Size(size.width, height), CornerRadius(height / 2f))
         }
         val labelRow: @Composable (Boolean, Modifier) -> Unit = { sampled, rowModifier ->
@@ -150,6 +161,7 @@ fun PillSegmentedControl(
                 labels.forEachIndexed { index, label ->
                     Box(
                         modifier = Modifier.width(segmentWidth).height(touchHeight)
+                            .then(if (sampled || optionTag == null) Modifier else Modifier.testTag("$optionTag-$index"))
                             .then(if (sampled) Modifier else Modifier.selectable(
                                 selected = selectedIndex == index,
                                 role = Role.RadioButton,
@@ -161,12 +173,8 @@ fun PillSegmentedControl(
                     ) {
                         Text(label, style = style, textAlign = TextAlign.Center,
                             softWrap = true,
-                            modifier = Modifier.graphicsLayer {
-                                val scale = 1f
-                                scaleX = scale
-                                scaleY = scale
-                            },
-                            color = if (selectedIndex == index) scheme.onSurface else scheme.onSurfaceVariant)
+                            fontWeight = if (selectedIndex == index) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selectedIndex == index) activeText else scheme.onSurfaceVariant)
                     }
                 }
             }
@@ -214,7 +222,7 @@ fun PillSegmentedControl(
                                 },
                             )
                         } else {
-                            Modifier.background(scheme.onSurface.copy(alpha = 0.10f), shape)
+                            Modifier.background(lensFill, shape)
                         }
                         Box(Modifier.align(AbsoluteAlignment.CenterLeft)
                             .width(segmentWidth - 6.dp).height(trackHeight - 6.dp)
@@ -223,8 +231,7 @@ fun PillSegmentedControl(
                                 translationX = index * slotWidthPx + with(density) { 3.dp.toPx() }
                             }
                             .then(selection)
-                            .background(scheme.onSurface.copy(alpha = 0.06f *
-                                (1f - press.value.coerceIn(0f, 1f))), RoundedCornerShape(50))
+                            .background(activeText.copy(alpha = .06f * press.value.coerceIn(0f, 1f)), shape)
                             .testTag("segment-glass-lens")
                             .clearAndSetSemantics {})
                     }

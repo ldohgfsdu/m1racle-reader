@@ -1,13 +1,14 @@
 package com.m1racle.reader.ui.search
 
+import com.m1racle.reader.ui.hub.HubDetailHeader
+import com.m1racle.reader.ui.hub.hubPageWidth
+import com.m1racle.reader.ui.theme.M1racleReaderTheme
+import androidx.compose.foundation.layout.imePadding
 import com.m1racle.reader.ui.components.ReaderOutlinedTextField
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,10 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -42,7 +41,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.m1racle.reader.ui.home.HomeDesignTokens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -120,50 +118,50 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    SearchContent(state, onBack, viewModel::onQueryChange, onOpenResult, modifier)
+}
+
+@Composable
+internal fun SearchContent(
+    state: SearchUiState,
+    onBack: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onOpenResult: (SearchResult) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { delay(280); focus.requestFocus(); keyboard?.show() }
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.search_library_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp,
-                        lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-            )
-        },
+        containerColor = M1racleReaderTheme.surface.hubCanvas,
+        topBar = { HubDetailHeader(stringResource(R.string.search_library_title), onBack) },
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding).imePadding().hubPageWidth(),
         ) {
             ReaderOutlinedTextField(
                 value = state.query,
-                onValueChange = viewModel::onQueryChange,
+                onValueChange = onQueryChange,
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focus)
-                    .padding(horizontal = HomeDesignTokens.PageHorizontal, vertical = 12.dp),
+                    .padding(horizontal = HomeDesignTokens.PageHorizontal, vertical = 4.dp),
                 singleLine = true,
-                shape = RoundedCornerShape(8.dp),
+                shape = HomeDesignTokens.CardShape,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    cursorColor = M1racleReaderTheme.extra.link,
                 ),
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = if (state.query.isNotEmpty()) {
                     {
-                        IconButton(onClick = { viewModel.onQueryChange("") }) {
+                        IconButton(onClick = { onQueryChange("") }) {
                             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.search_clear))
                         }
                     }
@@ -178,10 +176,7 @@ fun SearchScreen(
                     Text(stringResource(R.string.search_library_failed),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                state.query.isBlank() -> SearchStatus {
-                    Text(stringResource(R.string.search_library_hint),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                state.query.isBlank() -> Unit
                 state.results.isEmpty() -> SearchStatus {
                     Text(stringResource(R.string.search_library_empty),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -217,10 +212,9 @@ private fun SearchStatus(content: @Composable () -> Unit) {
 @Composable
 private fun SearchResultRow(result: SearchResult, onClick: () -> Unit) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        shape = HomeDesignTokens.CardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -237,7 +231,7 @@ private fun SearchResultRow(result: SearchResult, onClick: () -> Unit) {
                 Text(
                     text = result.typeLabel(),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = M1racleReaderTheme.extra.link,
                 )
                 Text(
                     text = result.locationLabel(),

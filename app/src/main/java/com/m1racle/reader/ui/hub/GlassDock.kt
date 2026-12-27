@@ -1,5 +1,6 @@
 package com.m1racle.reader.ui.hub
 
+import com.m1racle.reader.ui.theme.M1racleReaderTheme
 import com.m1racle.reader.ui.material.GlassMaterialRole
 import com.m1racle.reader.ui.material.glassMaterial
 import androidx.compose.foundation.shape.CircleShape
@@ -78,7 +79,7 @@ fun HubGlassShell(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Box(modifier = modifier.fillMaxSize().hubPageWidth()) {
+    Box(modifier = modifier.fillMaxSize().background(M1racleReaderTheme.surface.hubCanvas).hubPageWidth()) {
         content()
     }
 }

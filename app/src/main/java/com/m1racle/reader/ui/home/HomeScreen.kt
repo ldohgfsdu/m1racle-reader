@@ -1,10 +1,11 @@
 package com.m1racle.reader.ui.home
 
+import com.m1racle.reader.ui.hub.hubListItem
+import com.m1racle.reader.ui.hub.HubSectionTitle
+import androidx.compose.foundation.layout.heightIn
+import com.m1racle.reader.ui.theme.M1racleReaderTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,15 +41,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -60,8 +58,6 @@ import com.m1racle.reader.markdown.DocumentListTitle
 
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 
 /** Home keeps its actions fixed while the bounded reading list scrolls. */
 @Composable
@@ -114,7 +110,7 @@ internal fun HomeContent(
 ) {
     Column(
         modifier = modifier.fillMaxSize()
-            .background(com.m1racle.reader.ui.theme.M1racleReaderTheme.surface.background)
+            .background(M1racleReaderTheme.surface.hubCanvas)
             .hubPageWidth()
             .padding(top = statusTop),
     ) {
@@ -199,29 +195,27 @@ private fun RecentDocumentList(
                     positionLine = readingPositionLine(continueReading),
                     onOpen = { onOpen(continueReading) },
                     onDelete = { onDelete(continueReading.id) },
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 )
             }
         }
         if (documents.isNotEmpty()) {
             item(key = "home_recent_section") {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.recent_reads),
-                        style = com.m1racle.reader.ui.theme.M1racleReaderTheme.typography.section,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f).semantics { heading() })
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    HubSectionTitle(stringResource(R.string.recent_reads), Modifier.weight(1f))
                     if (hasMoreDocuments) {
                         TextButton(onClick = onOpenLibrary, modifier = Modifier.testTag("home-view-all")) {
                             Text(stringResource(R.string.home_view_all),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface)
+                                color = M1racleReaderTheme.extra.link)
                         }
                     }
                 }
             }
             items(documents, key = { doc -> doc.id }, contentType = { "home_doc_row" }) { document ->
                 DocumentListRow(document, onOpen = { onOpen(document) },
-                    onDelete = { onDelete(document.id) }, modifier = Modifier.fillMaxWidth())
+                    onDelete = { onDelete(document.id) },
+                    modifier = Modifier.hubListItem(document.id == documents.first().id, document.id == documents.last().id))
             }
         }
     }

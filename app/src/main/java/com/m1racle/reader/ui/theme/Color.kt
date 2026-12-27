@@ -7,7 +7,7 @@ import com.m1racle.reader.design.RadixColors
 val PaperBackground = RadixColors.Gray1
 val PaperSurface = RadixColors.White
 val PaperSurfaceContainerLowest = RadixColors.White
-val PaperSurfaceContainerLow = RadixColors.Gray2
+val PaperSurfaceContainerLow = PaperSurface
 val PaperSurfaceContainer = RadixColors.Gray3
 val PaperSurfaceContainerHigh = RadixColors.Gray4
 val PaperSurfaceContainerHighest = RadixColors.Gray5
@@ -43,7 +43,7 @@ val DockSelectedDark = RadixColors.BlueDark10
 val InkBackground = RadixColors.GrayDark1
 val InkSurface = RadixColors.GrayDark2
 val InkSurfaceContainerLowest = RadixColors.GrayDark1
-val InkSurfaceContainerLow = RadixColors.GrayDark2
+val InkSurfaceContainerLow = RadixColors.GrayDark3
 val InkSurfaceContainer = RadixColors.GrayDark3
 val InkSurfaceContainerHigh = RadixColors.GrayDark4
 val InkSurfaceContainerHighest = RadixColors.GrayDark5

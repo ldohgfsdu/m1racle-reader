@@ -7,6 +7,7 @@
 | 主题 | 文件 | 说明 |
 |---|---|---|
 | 当前状态 | [CURRENT_STATUS.md](CURRENT_STATUS.md) | 版本、验证基线、已交付产物、设备验收状态、未决项 |
+| 界面与二级页面 | [READER_UI_20261227.md](READER_UI_20261227.md) | 113 主界面、搜索、文档工具、显示设置、弹窗和同源验证 |
 | 阅读控件与正式包 | [READER_CONTROLS_20261227.md](READER_CONTROLS_20261227.md) | 112 PDF 独立菜单、Markdown 连续滚动、顶部胶囊和悬浮底栏 |
 | 阅读方式历史记录 | [UNIFIED_READER_20261225.md](UNIFIED_READER_20261225.md) | 111 左右翻页、上下滚动、阅读位置、底栏与同源验证 |
 | 多格式阅读恢复 | [FORMAT_RESTORE_20261225.md](FORMAT_RESTORE_20261225.md) | 110 导入、阅读、当前页编辑、格式限制和验证 |

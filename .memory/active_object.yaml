@@ -1,4 +1,4 @@
-id: READER_CONTROLS_20261227
+id: READER_UI_20261227
 priority: P0
 status: ready_with_limitations
 scope:
@@ -6,15 +6,16 @@ scope:
   - In-place text editing, library copies, search results and reading progress
   - PDF circles, text menu capsule, floating navigation with soft glass
   - Scrolling Markdown and ZIP, selectable paging on PDF, EPUB and TXT
-  - Signed compressed Reader Release 112
+  - Unified hub, search, PDF tools, display options and dialogs
+  - Signed compressed Reader Release 113
 constraints:
   - Preserve prior WIP, old worktrees and Release 96/97 artifacts
   - Never clear or uninstall com.m1racle.reader
   - Push only to github/chore/deps-prune-20261108 without rewriting history
 verification:
-  delivered_release: 112
-  apk_sha256: A857A986A142F8F6C286797A010DDAF0BC41129ECE6C14F50D96B14452FB9A00
-  automated_results: 3460 Android test executions passed, 2 skipped, 0 failed. Editor 9 passed plus Chromium interaction checks.
+  delivered_release: 113
+  apk_sha256: DF82B9C068500E58ECCF577D7912DEB61DFD482F25F4FE8E45A287BB4ADC061A
+  automated_results: 3461 Android test executions passed, 2 skipped, 0 failed. Editor 9 passed plus Chromium interaction checks.
   signing: 2d9daba0f92c1d19d290dd58657391a71c16c3008e8a2b90065ba7e8602bf9d1
   physical_phone: pending (no online ADB device)
   pending:
@@ -22,4 +23,4 @@ verification:
     - Cold start, verify reading progress and multi-format reading on device
     - Foldable layout and WebView editing on device
 state_source: docs/CURRENT_STATUS.md
-evidence: docs/READER_CONTROLS_20261227.md
+evidence: docs/READER_UI_20261227.md

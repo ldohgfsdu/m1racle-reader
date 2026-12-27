@@ -26,6 +26,10 @@ class M1racleTokensContractTest {
     fun `surface names match real screens`() {
         val light = m1racleSurface(dark = false)
         val dark = m1racleSurface(dark = true)
+        assertTrue(light.hubCanvas != light.hero)
+        assertTrue(dark.hubCanvas != dark.hero)
+        assertTrue(light.hero.red > light.hubCanvas.red)
+        assertTrue(dark.hero.red > dark.hubCanvas.red)
         assertEquals(PaperBackground, light.background)
         assertEquals(PaperBackground, light.list)
         assertEquals(PaperSurfaceContainerLow, light.hero)
@@ -39,8 +43,8 @@ class M1racleTokensContractTest {
     @Test
     fun `corner radii use nested 4dp increments`() {
         assertEquals(8f, M1racleCornerRadius.control.value)
-        assertEquals(12f, M1racleCornerRadius.card.value)
-        assertEquals(16f, M1racleCornerRadius.container.value)
+        assertEquals(18f, M1racleCornerRadius.card.value)
+        assertEquals(22f, M1racleCornerRadius.container.value)
     }
 
     @Test

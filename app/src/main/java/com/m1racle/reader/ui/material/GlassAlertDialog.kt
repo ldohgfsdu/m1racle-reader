@@ -1,8 +1,10 @@
 package com.m1racle.reader.ui.material
 
+import com.m1racle.reader.ui.theme.M1racleCornerRadius
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 
-private val GlassDialogShape = RoundedCornerShape(16.dp)
+private val GlassDialogShape = RoundedCornerShape(M1racleCornerRadius.container)
 
 /** Material 3 dialog behavior and layout on top of the unified Dialog recipe. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,11 +63,13 @@ fun GlassAlertDialog(
             }
             if (text != null) {
                 CompositionLocalProvider(LocalContentColor provides scheme.onSurfaceVariant) {
-                    ProvideTextStyle(MaterialTheme.typography.bodyMedium, text)
+                    Box(Modifier.weight(1f, fill = false)) {
+                        ProvideTextStyle(MaterialTheme.typography.bodyMedium, text)
+                    }
                 }
             }
-            Spacer(Modifier.height(24.dp))
-            Row(
+            Spacer(Modifier.height(16.dp))
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, alignment = androidx.compose.ui.Alignment.End),
             ) {

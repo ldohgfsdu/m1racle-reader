@@ -1,6 +1,14 @@
 package com.m1racle.reader.ui.home
 
-import com.m1racle.reader.ui.components.ReaderOutlinedTextField
+import com.m1racle.reader.ui.documents.DocumentInformationDialog
+import com.m1racle.reader.ui.documents.RenameDocumentDialog
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.drawBehind
+import com.m1racle.reader.design.RadixColors
+import com.m1racle.reader.image.DocumentCover
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,7 +67,6 @@ fun DocumentListRow(
     val spokenText = remember(titles.displayTitle, titles.typeLabel, metadata) {
         listOf(titles.displayTitle, titles.typeLabel, metadata).joinToString(", ")
     }
-    val icon = if (document.isPdf) Icons.Outlined.PictureAsPdf else Icons.Outlined.Description
     val rowModifier = if (onDelete != null) {
         Modifier.combinedClickable(
             onClick = onOpen,
@@ -75,28 +82,15 @@ fun DocumentListRow(
                 .fillMaxWidth()
                 .then(rowModifier)
                 .semantics { contentDescription = spokenText }
-                .padding(vertical = 14.dp),
+                .padding(start = 16.dp, end = if (onDelete != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(M1racleReaderTheme.cornerRadius.control))
-                    .background(scheme.surfaceContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                com.m1racle.reader.image.DocumentCover(document, Modifier.fillMaxSize()) { Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp),
-                ) }
-            }
-            Spacer(Modifier.width(12.dp))
+            BookThumbnail(document, large = false)
+            Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = titles.displayTitle,
-                    style = M1racleReaderTheme.typography.title.copy(fontSize = 14.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium),
+                    style = M1racleReaderTheme.typography.title.copy(fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
                     color = scheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -117,15 +111,58 @@ fun DocumentListRow(
                 }
             }
         }
-        HorizontalDivider(
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 48.dp),
-            color = scheme.outlineVariant,
-            thickness = M1racleReaderTheme.hairline,
-        )
     }
 }
 
-/** Reading position only. Type stays on the row icon, not in the copy. */
+/** A single portrait aspect ratio keeps real covers and file placeholders aligned. */
+@Composable
+internal fun BookThumbnail(document: DocumentEntity, large: Boolean) {
+    val accent = when {
+        document.isPdf -> RadixColors.Blue11
+        document.isEpub -> RadixColors.Green11
+        else -> RadixColors.Amber11
+    }
+    val scheme = MaterialTheme.colorScheme
+    val base = lerp(scheme.surface, accent, .14f)
+    val ink = lerp(scheme.onSurface, accent, .55f)
+    val size = if (large) Modifier.size(81.dp, 108.dp) else Modifier.size(42.dp, 56.dp)
+    Box(size.clip(RoundedCornerShape(if (large) 9.dp else 6.dp)).background(base),
+        contentAlignment = Alignment.Center) {
+        DocumentCover(document, Modifier.matchParentSize()) {
+            if (large) {
+                Box(Modifier.matchParentSize().drawBehind {
+                    val w = this.size.width
+                    val h = this.size.height
+                    drawCircle(lerp(RadixColors.White, base, .15f), w * .14f, Offset(w * .67f, h * .29f))
+                    val ridge = Path().apply {
+                        moveTo(0f, h * .65f)
+                        cubicTo(w * .32f, h * .64f, w * .56f, h * .39f, w, h * .47f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(ridge, lerp(base, accent, .45f))
+                    val hill = Path().apply {
+                        moveTo(0f, h * .48f)
+                        cubicTo(w * .34f, h * .51f, w * .58f, h * .79f, w, h * .78f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(hill, lerp(ink, accent, .34f))
+                })
+            } else {
+                val icon = when {
+                    document.isPdf -> Icons.Outlined.PictureAsPdf
+                    document.isEpub -> Icons.AutoMirrored.Outlined.MenuBook
+                    else -> Icons.Outlined.Description
+                }
+                Icon(icon, null, tint = ink, modifier = Modifier.size(21.dp))
+            }
+        }
+    }
+}
+
 internal fun formatListMetadata(document: DocumentEntity): String =
     readingPositionLine(document)
 
@@ -140,7 +177,6 @@ internal fun DocumentActionsMenu(
     var confirmRemoval by rememberSaveable(document.id) { mutableStateOf(false) }
     var showInformation by rememberSaveable(document.id) { mutableStateOf(false) }
     var renaming by rememberSaveable(document.id) { mutableStateOf(false) }
-    var renameText by rememberSaveable(document.id) { mutableStateOf(document.displayName) }
     val operations = LocalDocumentOperations.current
     val editor = com.m1racle.reader.ui.documents.LocalDocumentEditor.current
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -148,42 +184,13 @@ internal fun DocumentActionsMenu(
             if (document.type == com.m1racle.reader.data.local.DocumentType.MARKDOWN_PACKAGE) "application/zip"
             else document.mimeType ?: "application/octet-stream"),
     ) { uri -> if (uri != null) operations?.export(document.id, uri) }
-    val context = androidx.compose.ui.platform.LocalContext.current
     val fullName = document.displayName.ifBlank { resolveDocumentCardTitles(document).displayTitle }
-    if (showInformation) {
-        GlassAlertDialog(
-            onDismissRequest = { showInformation = false },
-            title = { Text(stringResource(R.string.home_document_information)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    SelectionContainer { Text(fullName) }
-                    Spacer(Modifier.height(12.dp))
-                    Text(listOfNotNull(
-                        resolveDocumentCardTitles(document).typeLabel,
-                        document.fileSize?.let { android.text.format.Formatter.formatShortFileSize(context, it) },
-                    ).joinToString("  "))
-                    Spacer(Modifier.height(12.dp))
-                    Text("本地副本", style = MaterialTheme.typography.labelMedium)
-                    SelectionContainer { Text(documentLocation(document.uri)) }
-                    document.sourceUri?.takeIf { it != document.uri }?.let { source ->
-                        Spacer(Modifier.height(12.dp))
-                        Text("原文件位置", style = MaterialTheme.typography.labelMedium)
-                        SelectionContainer { Text(documentLocation(source)) }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showInformation = false }) { Text(stringResource(R.string.home_close_information)) } },
-        )
+    if (showInformation) DocumentInformationDialog(document, onDismiss = { showInformation = false })
+    if (renaming) {
+        RenameDocumentDialog(document.displayName, onDismiss = { renaming = false }) { name ->
+            operations?.rename(document.id, name) { renaming = false }
+        }
     }
-    if (renaming) GlassAlertDialog(
-        onDismissRequest = { renaming = false }, title = { Text("重命名") },
-        text = { Column {
-            ReaderOutlinedTextField(renameText, { renameText = it }, label = { Text("文件名") }, singleLine = true)
-            Text("修改书库名称，保留阅读记录与批注；原文件名称不变。", style = MaterialTheme.typography.bodySmall)
-        } },
-        confirmButton = { TextButton(onClick = { operations?.rename(document.id, renameText) { renaming = false } }, enabled = renameText.isNotBlank()) { Text("保存") } },
-        dismissButton = { TextButton(onClick = { renaming = false }) { Text("取消") } },
-    )
     if (confirmRemoval) {
         GlassAlertDialog(
             onDismissRequest = { confirmRemoval = false },
@@ -196,7 +203,7 @@ internal fun DocumentActionsMenu(
                 }
             },
             confirmButton = { TextButton(onClick = { confirmRemoval = false; onDelete() }) {
-                Text(stringResource(R.string.home_remove_confirm))
+                Text(stringResource(R.string.home_remove_confirm), color = MaterialTheme.colorScheme.error)
             } },
             dismissButton = { TextButton(onClick = { confirmRemoval = false }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -211,7 +218,7 @@ internal fun DocumentActionsMenu(
         shape = RoundedCornerShape(16.dp),
         containerColor = scheme.surfaceContainerHigh.copy(alpha = 1f),
         tonalElevation = 0.dp,
-        shadowElevation = 6.dp,
+        shadowElevation = M1racleReaderTheme.elevation.overlay,
     ) {
         if (editor != null && document.type == com.m1racle.reader.data.local.DocumentType.MARKDOWN) {
             DropdownMenuItem(text = { DocumentMenuLabel("编辑正文") },
@@ -236,6 +243,7 @@ internal fun DocumentActionsMenu(
             onClick = { onDismissRequest(); showInformation = true },
         )
         HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            thickness = M1racleReaderTheme.hairline,
             color = scheme.outlineVariant.copy(alpha = 0.5f))
         DropdownMenuItem(
             text = { DocumentMenuLabel(stringResource(R.string.home_remove_title)) },

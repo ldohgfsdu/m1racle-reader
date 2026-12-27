@@ -1,23 +1,16 @@
 package com.m1racle.reader.ui.theme
 
+import androidx.compose.ui.graphics.lerp
+import com.m1racle.reader.design.RadixColors
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-/**
- * R36 surfaces named for the screens that will consume them.
- *
- * L0 [background] = Hub page and reader canvas.
- * L1 [list] = recent / library / bookmark rows (not cards).
- * L2 [hero] = Continue Reading only.
- * L3 [overlay] = toolbar, dock, menu plates.
- *
- * PDF unified toolbar consumes [overlay] (L3). Home hero consumes [hero] (L2);
- * list rows sit on [background] without a card plate.
- */
+/** Hub panels share one elevated surface. Keep the actual reading paper independent. */
 @Immutable
 data class M1racleSurface(
+    val hubCanvas: Color,
     val background: Color,
     val list: Color,
     val hero: Color,
@@ -26,8 +19,8 @@ data class M1racleSurface(
 
 object M1racleCornerRadius {
     val control = 8.dp
-    val card = 12.dp
-    val container = 16.dp
+    val card = 18.dp
+    val container = 22.dp
 }
 
 /** Elevation is reserved for floating menus that overlap other content. */
@@ -60,6 +53,7 @@ fun m1racleSurface(dark: Boolean): M1racleSurface =
     if (dark) DarkM1racleSurface else LightM1racleSurface
 
 private val LightM1racleSurface = M1racleSurface(
+    hubCanvas = lerp(RadixColors.Gray3, RadixColors.Blue2, 0.34f),
     background = PaperBackground,
     list = PaperBackground,
     hero = PaperSurfaceContainerLow,
@@ -67,6 +61,7 @@ private val LightM1racleSurface = M1racleSurface(
 )
 
 private val DarkM1racleSurface = M1racleSurface(
+    hubCanvas = InkBackground,
     background = InkBackground,
     list = InkBackground,
     hero = InkSurfaceContainerLow,

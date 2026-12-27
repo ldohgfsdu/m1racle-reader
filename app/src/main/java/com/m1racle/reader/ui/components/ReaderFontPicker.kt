@@ -1,5 +1,6 @@
 package com.m1racle.reader.ui.components
 
+import com.m1racle.reader.ui.material.GlassAlertDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -71,7 +72,7 @@ fun ReaderFontPicker(
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.widthIn(max = 160.dp))
     }
-    if (open) AlertDialog(
+    if (open) GlassAlertDialog(
         onDismissRequest = { if (!busy) open = false },
         title = { Text("阅读字体") },
         text = { Column {

@@ -13,27 +13,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FontDownload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,16 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.m1racle.reader.BuildConfig
 import com.m1racle.reader.M1racleReaderApplication
@@ -65,7 +51,6 @@ import com.m1racle.reader.data.settings.GlassMode
 import com.m1racle.reader.data.settings.ReaderSettings
 import com.m1racle.reader.ui.home.HomeDesignTokens
 import com.m1racle.reader.ui.material.GlassAlertDialog
-import com.m1racle.reader.ui.theme.M1racleReaderTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -200,19 +185,17 @@ private fun SettingsSections(
     onAbout: () -> Unit,
     onCompareMaterials: () -> Unit,
 ) {
-    SettingsSection("阅读") {
+    HubSection("阅读") {
         com.m1racle.reader.ui.components.ReaderFontPicker(entry = { name, open ->
-            SettingsRow(Icons.Outlined.FontDownload, "阅读字体", name ?: "默认字体", onClick = open)
+            HubActionRow(Icons.Outlined.FontDownload, "阅读字体", name ?: "默认字体", onClick = open)
         })
-        SettingsDivider()
-        SettingsRow(
+        HubActionRow(
             Icons.Outlined.Tune,
             "阅读显示",
             enabled = repositoryAvailable,
             onClick = onAppearance,
         )
-        SettingsDivider()
-        SettingsRow(
+        HubActionRow(
             Icons.Outlined.Layers,
             stringResource(R.string.glass_mode_title),
             subtitle = glassModeLabel(glassMode),
@@ -220,26 +203,25 @@ private fun SettingsSections(
             onClick = onGlassMode,
         )
     }
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(20.dp))
     onOpenDocumentTools?.let { open ->
-        SettingsSection("文件") {
-            SettingsRow(
+        HubSection("文件") {
+            HubActionRow(
                 Icons.Outlined.FolderOpen,
                 "文件与 PDF 工具",
                 onClick = open,
             )
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
     }
-    SettingsSection("关于") {
-        SettingsRow(Icons.Outlined.Lock, "数据与隐私", onClick = onPrivacy)
-        SettingsDivider()
-        SettingsRow(Icons.Outlined.Info, "关于 Reader", onClick = onAbout)
+    HubSection("关于") {
+        HubActionRow(Icons.Outlined.Lock, "数据与隐私", onClick = onPrivacy)
+        HubActionRow(Icons.Outlined.Info, "关于 Reader", onClick = onAbout)
     }
     if (BuildConfig.QA_GLASS_VARIANTS_ENABLED) {
-        Spacer(Modifier.height(24.dp))
-        SettingsSection(stringResource(R.string.material_comparison_section)) {
-            SettingsRow(
+        Spacer(Modifier.height(20.dp))
+        HubSection(stringResource(R.string.material_comparison_section)) {
+            HubActionRow(
                 Icons.Outlined.Tune,
                 stringResource(R.string.material_comparison_title),
                 stringResource(R.string.material_comparison_entry_hint),
@@ -291,70 +273,8 @@ private fun GlassModeDialog(
 }
 
 @Composable
-private fun SettingsSection(
-    title: String,
-    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
-) {
-    Text(
-        title,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, bottom = 8.dp).semantics { heading() },
-    )
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth(), content = content)
-    }
-}
-
-@Composable
-private fun SettingsRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String? = null,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    Surface(onClick = onClick, enabled = enabled, color = Color.Transparent) {
-        androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.size(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Normal)
-                subtitle?.let { Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                ) }
-            }
-            Spacer(Modifier.size(8.dp))
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                null,
-                Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsDivider() {
-    HorizontalDivider(
-        Modifier.padding(start = 52.dp, end = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant,
-        thickness = M1racleReaderTheme.hairline,
-    )
-}
-
-@Composable
 private fun SettingsInformation(title: String, text: String, dismiss: () -> Unit) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = dismiss,
         title = { Text(title) },
         text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },

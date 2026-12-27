@@ -100,6 +100,18 @@ fun LibraryScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    LibraryContent(uiState, filter, viewModel::setFilter, onOpenDocument, onOpenSearch, modifier)
+}
+
+@Composable
+internal fun LibraryContent(
+    uiState: LibraryUiState,
+    filter: LibraryFilter,
+    onFilter: (LibraryFilter) -> Unit,
+    onOpenDocument: (DocumentEntity) -> Unit,
+    onOpenSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     HubGlassShell(
         modifier = modifier.fillMaxSize(),
@@ -123,7 +135,8 @@ fun LibraryScreen(
                     stringResource(R.string.hub_filter_epub),
                 ),
                 selectedIndex = filters.indexOf(filter),
-                onSelect = { viewModel.setFilter(filters[it]) },
+                onSelect = { onFilter(filters[it]) },
+                stretch = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = HomeDesignTokens.PageHorizontal),
             )
             if (uiState.ready && uiState.documents.isEmpty()) {
@@ -149,7 +162,10 @@ fun LibraryScreen(
                         DocumentListRow(
                             document = document,
                             onOpen = { onOpenDocument(document) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.hubListItem(
+                                document.id == uiState.documents.first().id,
+                                document.id == uiState.documents.last().id,
+                            ),
                         )
                     }
                 }

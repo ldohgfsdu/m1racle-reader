@@ -1,5 +1,6 @@
 package com.m1racle.reader.ui.documents
 
+import com.m1racle.reader.ui.material.GlassAlertDialog
 import com.m1racle.reader.ui.theme.M1racleReaderTheme
 import android.app.Application
 import android.net.Uri
@@ -213,7 +214,7 @@ fun MarkdownInlineEditor(id: String, title: String, initialLine: Int, repository
     }
     BackHandler { back() }
     LaunchedEffect(model.message) { model.message?.let { snackbar.showSnackbar(it) } }
-    if (leaving) AlertDialog(onDismissRequest = { leaving = false }, title = { Text("修改尚未保存") },
+    if (leaving) GlassAlertDialog(onDismissRequest = { leaving = false }, title = { Text("修改尚未保存") },
         text = { Text("放弃后将返回阅读，原文保持不变。") },
         confirmButton = { TextButton(onClick = { model.discardDraft(::endMode) }) { Text("放弃修改") } },
         dismissButton = { TextButton(onClick = { leaving = false }) { Text("继续编辑") } })

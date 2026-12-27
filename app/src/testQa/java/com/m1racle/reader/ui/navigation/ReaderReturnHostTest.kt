@@ -6,7 +6,6 @@ import com.m1racle.reader.ui.epub.EpubQaHostActivity
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
-import com.m1racle.reader.M1racleReaderApplication
 import com.m1racle.reader.ui.theme.M1racleReaderTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import com.m1racle.reader.ui.material.LocalGlassCapability
@@ -290,6 +289,12 @@ class ReaderReturnHostTest {
         rule.onNodeWithText("文件与 PDF 工具").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(Routes.DOCUMENT_TOOLS, nav.currentDestination?.route)
+        rule.onNodeWithText("生成 PDF").assertDoesNotExist()
+        rule.onNodeWithText("创建 PDF").performScrollTo().performClick()
+        rule.onNodeWithText("生成 PDF").assertIsDisplayed().assertIsEnabled()
+        rule.onNodeWithText("取消").performClick()
+        rule.onNodeWithText("生成 PDF").assertDoesNotExist()
+        rule.onNodeWithText("选择 PDF").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("dock-import").assertDoesNotExist()
         rule.runOnIdle { nav.popBackStack() }
         rule.waitForIdle()

@@ -1,5 +1,29 @@
 package com.m1racle.reader.ui.documents
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.FolderOpen
+import com.m1racle.reader.ui.home.HomeDesignTokens
+import com.m1racle.reader.ui.hub.HubDetailHeader
+import com.m1racle.reader.ui.hub.HubActionRow
+import com.m1racle.reader.ui.hub.HubSectionTitle
+import com.m1racle.reader.ui.hub.HubSection
+import com.m1racle.reader.ui.hub.hubListItem
+import com.m1racle.reader.ui.hub.hubPageWidth
 import com.m1racle.reader.ui.components.ReaderOutlinedTextField
 import com.m1racle.reader.ui.theme.M1racleReaderTheme
 import android.app.Application
@@ -13,7 +37,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -143,57 +166,206 @@ fun DocumentToolsScreen(repository: DocumentRepository, onBack: () -> Unit, onOp
     LaunchedEffect(model) {
         if (Environment.isExternalStorageManager() && model.discovered.isEmpty()) model.scan()
     }
-    Scaffold(topBar = { TopAppBar(title = { Text("文件与 PDF 工具") }, navigationIcon = { TextButton(onClick = onBack) { Text("返回") } }) }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Text("发现本机文档", style = MaterialTheme.typography.titleMedium)
-                Text("扫描 PDF、Markdown、TXT 和 EPUB 文件。ZIP 教材包请从文库导入。")
-                Button(onClick = {
-                    if (Environment.isExternalStorageManager()) model.scan()
-                    else permission.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}")))
-                }, enabled = !model.busy) { Text(if (Environment.isExternalStorageManager()) "扫描文档" else "授权并扫描") }
-            }
-            item {
-                Text("默认查看器", style = MaterialTheme.typography.titleMedium)
-                Text("在文件管理器中打开文档，选择 M1racle Reader 并设为默认应用。")
-                TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }) { Text("应用设置") }
-            }
-            item {
-                HorizontalDivider(thickness = M1racleReaderTheme.hairline); Text("创建 PDF", style = MaterialTheme.typography.titleMedium)
-                ReaderOutlinedTextField(text, { text = it }, label = { Text("正文（留空创建空白页）") }, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp))
-                ReaderOutlinedTextField(pages, { pages = it.filter(Char::isDigit) }, label = { Text("空白页数") }, singleLine = true)
-                Button(onClick = { model.create(text, pages.toIntOrNull() ?: 0) }, enabled = !model.busy && (pages.toIntOrNull() ?: 0) in 1..1000) { Text("生成 PDF") }
-            }
-            item {
-                HorizontalDivider(thickness = M1racleReaderTheme.hairline); Text("处理 PDF", style = MaterialTheme.typography.titleMedium)
-                Button(onClick = { choose.launch(arrayOf("application/pdf")) }, enabled = !model.busy) { Text("选择 PDF") }
-            }
-            items(selected, key = { it }) { value ->
-                val index = selected.indexOf(value)
-                Column {
-                    Text("${index + 1}. ${Uri.decode(Uri.parse(value).lastPathSegment ?: value)}", maxLines = 2)
-                    Row {
-                        TextButton(onClick = { selected = selected.toMutableList().apply { java.util.Collections.swap(this, index, index - 1) } }, enabled = index > 0 && !model.busy) { Text("上移") }
-                        TextButton(onClick = { selected = selected - value }, enabled = !model.busy) { Text("移除") }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var encrypting by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    if (creating) {
+        val count = pages.toIntOrNull() ?: 0
+        PdfToolForm("创建 PDF", "生成 PDF", !model.busy && count in 1..1000,
+            onClose = { creating = false },
+            onSubmit = { creating = false; model.create(text, count) }) {
+            ReaderOutlinedTextField(text, { text = it }, label = { Text("正文（留空创建空白页）") },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 176.dp), maxLines = 10)
+            ReaderOutlinedTextField(pages, { pages = it.filter(Char::isDigit) },
+                label = { Text("空白页数") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = count !in 1..1000,
+                supportingText = { if (count !in 1..1000) Text("请输入 1 到 1000 的页数") })
+        }
+        return
+    }
+    if (encrypting && selected.size == 1) {
+        val close = { encrypting = false; password = "" }
+        PdfToolForm("生成加密副本", "生成副本", !model.busy && password.isNotBlank(),
+            onClose = close,
+            onSubmit = { model.encrypt(Uri.parse(selected.single()), password); close() }) {
+            ReaderOutlinedTextField(password, { password = it }, label = { Text("打开密码") },
+                modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
+                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+        }
+        return
+    }
+    val canScan = Environment.isExternalStorageManager()
+    Scaffold(
+        containerColor = M1racleReaderTheme.surface.hubCanvas,
+        topBar = { HubDetailHeader("文件与 PDF 工具", onBack) },
+        bottomBar = {
+            if (model.busy || model.message != null || model.output != null) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding().hubPageWidth()
+                        .padding(horizontal = HomeDesignTokens.PageHorizontal, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (model.busy) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            TextButton(onClick = model::cancel, enabled = !model.cancelling,
+                                modifier = Modifier.align(Alignment.End)) {
+                                Text(if (model.cancelling) "正在取消…" else "取消")
+                            }
+                        } else {
+                            model.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.heightIn(max = 88.dp).verticalScroll(rememberScrollState())) }
+                            model.output?.let { file ->
+                                Button(onClick = {
+                                    save.launch(if (file.extension == "md") "提取文字.md" else "新文档.pdf")
+                                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                    Text("选择保存位置")
+                                }
+                            }
+                        }
                     }
                 }
             }
+        },
+    ) { padding ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding).hubPageWidth(),
+            state = listState,
+            contentPadding = PaddingValues(horizontal = HomeDesignTokens.PageHorizontal, vertical = 8.dp),
+        ) {
             item {
-                Button(onClick = { model.merge(selected.map(Uri::parse)) }, enabled = selected.size >= 2 && !model.busy) { Text("按顺序合并") }
-                ReaderOutlinedTextField(password, { password = it }, label = { Text("打开密码") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                Button(onClick = { model.encrypt(Uri.parse(selected.single()), password); password = "" }, enabled = selected.size == 1 && password.isNotBlank() && !model.busy) { Text("生成加密副本") }
-                Button(onClick = { model.convert(Uri.parse(selected.single())) }, enabled = selected.size == 1 && !model.busy) { Text("提取为 Markdown") }
+                DocumentToolGroups(
+                    enabled = !model.busy, canScan = canScan, selectedCount = selected.size,
+                    onScan = {
+                        if (Environment.isExternalStorageManager()) model.scan()
+                        else permission.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:${context.packageName}")))
+                    },
+                    onDefaults = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}"))) },
+                    onCreate = { creating = true },
+                    onChoose = { choose.launch(arrayOf("application/pdf")) },
+                )
             }
-            item {
-                if (model.busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); TextButton(onClick = model::cancel, enabled = !model.cancelling) { Text(if (model.cancelling) "正在取消…" else "取消") } }
-                model.message?.let { Text(it) }
-                model.output?.let { file -> Button(onClick = { save.launch(if (file.extension == "md") "提取文字.md" else "新文档.pdf") }, enabled = !model.busy) { Text("选择保存位置") } }
-            }
-            items(model.discovered, key = { it.absolutePath }) { file ->
-                Column(Modifier.fillMaxWidth().clickable(enabled = !model.busy) { model.open(file) }.padding(vertical = 8.dp)) {
-                    Text(file.name, style = MaterialTheme.typography.titleSmall)
-                    Text(file.parent ?: "", style = MaterialTheme.typography.bodySmall)
+            if (selected.isNotEmpty()) {
+                item { HubSectionTitle("已选文件", Modifier.padding(top = 20.dp, bottom = 10.dp)) }
+                itemsIndexed(selected, key = { _, value -> value }) { index, value ->
+                    Column(Modifier.hubListItem(index == 0, index == selected.lastIndex)
+                        .fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text("${index + 1}. ${Uri.decode(Uri.parse(value).lastPathSegment ?: value)}",
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                        Row(Modifier.align(Alignment.End)) {
+                            if (index > 0) TextButton(onClick = {
+                                selected = selected.toMutableList().apply { java.util.Collections.swap(this, index, index - 1) }
+                            }, enabled = !model.busy) { Text("上移") }
+                            TextButton(onClick = { selected = selected - value }, enabled = !model.busy) {
+                                Text("移除", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
                 }
+                item {
+                    Spacer(Modifier.height(12.dp))
+                    PdfSelectionActions(selected.size, !model.busy,
+                        onMerge = { model.merge(selected.map(Uri::parse)) },
+                        onEncrypt = { encrypting = true },
+                        onConvert = { model.convert(Uri.parse(selected.single())) })
+                }
+            }
+            if (model.discovered.isNotEmpty()) {
+                item { HubSectionTitle("本机文档", Modifier.padding(top = 20.dp, bottom = 10.dp)) }
+                itemsIndexed(model.discovered, key = { _, file -> file.absolutePath }) { index, file ->
+                    Column(Modifier.fillMaxWidth().hubListItem(index == 0, index == model.discovered.lastIndex)
+                        .clickable(enabled = !model.busy) { model.open(file) }.padding(16.dp)) {
+                        Text(file.name, style = MaterialTheme.typography.titleMedium)
+                        Text(file.parent.orEmpty(), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PdfToolForm(
+    title: String,
+    submit: String,
+    enabled: Boolean,
+    onClose: () -> Unit,
+    onSubmit: () -> Unit,
+    fields: @Composable ColumnScope.() -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    Scaffold(
+        containerColor = M1racleReaderTheme.surface.hubCanvas,
+        topBar = { HubDetailHeader(title, onClose) },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                .imePadding().hubPageWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = HomeDesignTokens.PageHorizontal, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Surface(shape = HomeDesignTokens.CardShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp), content = fields)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = onClose, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text("取消")
+                }
+                Button(onClick = onSubmit, enabled = enabled, modifier = Modifier.weight(2f).heightIn(min = 48.dp)) {
+                    Text(submit)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DocumentToolGroups(
+    enabled: Boolean,
+    canScan: Boolean,
+    selectedCount: Int,
+    onScan: () -> Unit,
+    onDefaults: () -> Unit,
+    onCreate: () -> Unit,
+    onChoose: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column {
+            HubSection("本机文件") {
+                HubActionRow(Icons.Outlined.FolderOpen, if (canScan) "扫描文档" else "授权并扫描",
+                    "PDF、Markdown、TXT 和 EPUB", enabled, onScan)
+                HubActionRow(Icons.AutoMirrored.Outlined.OpenInNew, "默认查看器", "在文件管理器选择 Reader 并设为默认", onClick = onDefaults)
+            }
+        }
+        Column {
+            HubSection("PDF 工具") {
+                HubActionRow(Icons.AutoMirrored.Outlined.NoteAdd, "创建 PDF", "输入正文或创建空白页", enabled, onCreate)
+                HubActionRow(Icons.Outlined.PictureAsPdf, if (selectedCount == 0) "选择 PDF" else "重新选择 PDF",
+                    "单份可加密或提取文字，多份可合并", enabled, onChoose)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PdfSelectionActions(
+    count: Int,
+    enabled: Boolean,
+    onMerge: () -> Unit,
+    onEncrypt: () -> Unit,
+    onConvert: () -> Unit,
+) {
+    if (count == 0) return
+    Surface(shape = HomeDesignTokens.CardShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column {
+            if (count == 1) {
+                HubActionRow(Icons.Outlined.Lock, "生成加密副本", enabled = enabled, onClick = onEncrypt)
+                HubActionRow(Icons.Outlined.Description, "提取为 Markdown", enabled = enabled, onClick = onConvert)
+            } else {
+                HubActionRow(Icons.Outlined.Layers, "按顺序合并", enabled = enabled, onClick = onMerge)
             }
         }
     }

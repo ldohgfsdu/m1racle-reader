@@ -1,5 +1,7 @@
 package com.m1racle.reader.ui.components
 
+import androidx.compose.ui.Alignment
+import com.m1racle.reader.ui.theme.M1racleReaderTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,7 +21,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.m1racle.reader.ui.components.PillSegmentedControl
 import com.m1racle.reader.R
@@ -49,7 +50,7 @@ fun ReaderSettingsSheet(
         containerColor = scheme.sheetContainer,
         contentColor = scheme.onSurface,
         dragHandle = {
-            BottomSheetDefaults.DragHandle(color = scheme.onSurfaceVariant)
+            BottomSheetDefaults.DragHandle(color = scheme.outline)
         },
         // Avoid double system-inset padding that leaves a large empty band under content.
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
@@ -81,28 +82,12 @@ fun ReaderDisplaySettings(
     Column(modifier) {
         Text(
             text = stringResource(R.string.reader_settings_title),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.height(14.dp))
 
-        SettingSectionLabel(stringResource(R.string.reader_settings_font_size))
-        PillSegmentedControl(
-            labels = listOf(
-                stringResource(R.string.reader_settings_font_small),
-                stringResource(R.string.reader_settings_font_default),
-                stringResource(R.string.reader_settings_font_large),
-            ),
-            selectedIndex = listOf(near(settings.fontScale, ReaderSettings.FONT_SMALL), near(settings.fontScale, ReaderSettings.FONT_DEFAULT), near(settings.fontScale, ReaderSettings.FONT_LARGE)).indexOf(true),
-            onSelect = { index ->
-                when (index) {
-                    0 -> onFontScale(ReaderSettings.FONT_SMALL)
-                    1 -> onFontScale(ReaderSettings.FONT_DEFAULT)
-                    2 -> onFontScale(ReaderSettings.FONT_LARGE)
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        ReaderSizeChoices(settings.fontScale, onFontScale)
 
         Spacer(modifier = Modifier.height(12.dp))
         SettingSectionLabel(stringResource(R.string.reader_settings_line_height))
@@ -120,45 +105,55 @@ fun ReaderDisplaySettings(
                     2 -> onLineHeightScale(ReaderSettings.LINE_RELAXED)
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(), stretch = true,
         )
 
         Spacer(modifier = Modifier.height(12.dp))
-        SettingSectionLabel(stringResource(R.string.reader_settings_padding))
-        PillSegmentedControl(
-            labels = listOf(
-                stringResource(R.string.reader_settings_padding_compact),
-                stringResource(R.string.reader_settings_padding_standard),
-                stringResource(R.string.reader_settings_padding_relaxed),
-            ),
-            selectedIndex = listOf(settings.contentPaddingLevel == ContentPaddingLevel.Compact, settings.contentPaddingLevel == ContentPaddingLevel.Standard, settings.contentPaddingLevel == ContentPaddingLevel.Relaxed).indexOf(true),
-            onSelect = { index ->
-                when (index) {
-                    0 -> onPaddingLevel(ContentPaddingLevel.Compact)
-                    1 -> onPaddingLevel(ContentPaddingLevel.Standard)
-                    2 -> onPaddingLevel(ContentPaddingLevel.Relaxed)
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        ReaderMarginChoices(settings.contentPaddingLevel, onPaddingLevel)
 
         Spacer(modifier = Modifier.height(2.dp))
-        TextButton(onClick = onReset) {
+        TextButton(onClick = onReset, modifier = Modifier.align(Alignment.End)) {
             Text(
                 text = stringResource(R.string.reader_settings_reset),
-                fontWeight = FontWeight.Normal,
+                color = M1racleReaderTheme.extra.link,
             )
         }
     }
 }
 
 @Composable
-private fun SettingSectionLabel(text: String) {
+internal fun SettingSectionLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 6.dp),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(bottom = 2.dp),
+    )
+}
+
+@Composable
+internal fun ReaderSizeChoices(scale: Float, onChange: (Float) -> Unit, optionTag: String? = null) {
+    val sizes = listOf(ReaderSettings.FONT_SMALL, ReaderSettings.FONT_DEFAULT, ReaderSettings.FONT_LARGE)
+    SettingSectionLabel(stringResource(R.string.reader_settings_font_size))
+    PillSegmentedControl(
+        labels = listOf(stringResource(R.string.reader_settings_font_small),
+            stringResource(R.string.reader_settings_font_default), stringResource(R.string.reader_settings_font_large)),
+        selectedIndex = sizes.indexOfFirst { near(scale, it) },
+        onSelect = { onChange(sizes[it]) },
+        modifier = Modifier.fillMaxWidth(), stretch = true, optionTag = optionTag,
+    )
+}
+
+@Composable
+internal fun ReaderMarginChoices(level: ContentPaddingLevel, onChange: (ContentPaddingLevel) -> Unit,
+    optionTag: String? = null) {
+    SettingSectionLabel(stringResource(R.string.reader_settings_padding))
+    PillSegmentedControl(
+        labels = listOf(stringResource(R.string.reader_settings_padding_compact),
+            stringResource(R.string.reader_settings_padding_standard), stringResource(R.string.reader_settings_padding_relaxed)),
+        selectedIndex = level.ordinal,
+        onSelect = { onChange(ContentPaddingLevel.entries[it]) },
+        modifier = Modifier.fillMaxWidth(), stretch = true, optionTag = optionTag,
     )
 }
 

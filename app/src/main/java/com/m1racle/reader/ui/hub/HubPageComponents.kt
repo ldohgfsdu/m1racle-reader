@@ -1,5 +1,15 @@
 package com.m1racle.reader.ui.hub
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.res.stringResource
+import com.m1racle.reader.R
+import com.m1racle.reader.ui.theme.M1racleReaderTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -31,8 +41,8 @@ internal fun HubPageHeader(
 ) {
     Row(
         modifier = modifier.fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .padding(start = HomeDesignTokens.PageHorizontal, end = 12.dp, top = 4.dp, bottom = 8.dp),
+            .heightIn(min = 64.dp)
+            .padding(start = HomeDesignTokens.PageHorizontal, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.invoke()
@@ -67,11 +77,11 @@ internal fun HubEmptyState(
     ) {
         Box(
             modifier = Modifier.size(64.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(12.dp)),
+                .background(MaterialTheme.colorScheme.surfaceContainerLow, HomeDesignTokens.CardShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
+                tint = M1racleReaderTheme.extra.link, modifier = Modifier.size(28.dp))
         }
         Spacer(Modifier.height(20.dp))
         Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -82,5 +92,76 @@ internal fun HubEmptyState(
             textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.widthIn(max = 300.dp))
         action()
+    }
+}
+
+/** Keep back and title in the same position across full-screen tools. */
+@Composable
+internal fun HubDetailHeader(title: String, onBack: () -> Unit) {
+    Box(Modifier.fillMaxWidth().statusBarsPadding().hubPageWidth()) {
+        HubPageHeader(title, leading = {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+            }
+        })
+    }
+}
+
+@Composable
+internal fun HubSectionTitle(title: String, modifier: Modifier = Modifier) {
+    Text(
+        title, modifier.semantics { heading() },
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+@Composable
+internal fun HubSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    HubSectionTitle(title, Modifier.padding(bottom = 10.dp))
+    Surface(shape = HomeDesignTokens.CardShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+/** Give lazy rows a single continuous background without composing the whole library. */
+@Composable
+internal fun Modifier.hubListItem(first: Boolean, last: Boolean): Modifier {
+    val top = if (first) HomeDesignTokens.RadiusCard else 0.dp
+    val bottom = if (last) HomeDesignTokens.RadiusCard else 0.dp
+    return clip(RoundedCornerShape(top, top, bottom, bottom))
+        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+        .padding(top = if (first) 4.dp else 0.dp, bottom = if (last) 4.dp else 0.dp)
+}
+
+@Composable
+internal fun HubActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val ink = if (enabled) scheme.onSurface else scheme.onSurfaceVariant
+    Surface(onClick = onClick, enabled = enabled, color = Color.Transparent) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, Modifier.size(21.dp), tint = ink)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = ink)
+                if (subtitle != null) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
+        }
     }
 }

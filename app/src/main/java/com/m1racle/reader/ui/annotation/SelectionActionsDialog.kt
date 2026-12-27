@@ -1,9 +1,9 @@
 package com.m1racle.reader.ui.annotation
 
+import com.m1racle.reader.ui.material.GlassAlertDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.m1racle.reader.ui.components.readerHairlineBorder
-import com.m1racle.reader.ui.theme.M1racleReaderTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -21,7 +21,7 @@ fun SelectionActionsDialog(selection: TextSelection, onDismiss: () -> Unit,
     onHighlight: (HighlightStyle) -> Unit, onNote: (() -> Unit)? = null) {
     var style by remember(selection) { mutableStateOf(HighlightStyle.Yellow) }
     val clipboard = LocalClipboardManager.current
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("所选文字") }, text = {
+    GlassAlertDialog(onDismissRequest = onDismiss, title = { Text("所选文字") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SelectionContainer { Text(selection.excerpt.orEmpty(), Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

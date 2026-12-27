@@ -1,5 +1,6 @@
 package com.m1racle.reader.ui.home
 
+import com.m1racle.reader.ui.theme.M1racleCornerRadius
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
@@ -17,7 +18,7 @@ object HomeDesignTokens {
     /** Unified page rail: brand text, section title, cards all at 24dp. */
     val PageHorizontal = 24.dp
     val PageMaxWidth = 560.dp
-    val CardGap = 8.dp
+    val CardGap = 12.dp
 
     /** "最近文件" → first card: section reads continuous with the list. */
     val HeaderToFirstCardGap = 2.dp
@@ -26,8 +27,7 @@ object HomeDesignTokens {
     val SubtitleToSectionGap = 16.dp
 
 
-    /** Cards: solid tonal surface, radius 12dp. */
-    val RadiusCard = 12.dp
+    val RadiusCard = M1racleCornerRadius.card
     val CardShape = RoundedCornerShape(RadiusCard)
 
     /**
@@ -46,7 +46,7 @@ object HomeDesignTokens {
     /**
      * Continue Reading hero uses L2 [M1racleSurface.hero], never glass.
      */
-    val HeroCorner = 12.dp
+    val HeroCorner = RadiusCard
     val HeroShape = RoundedCornerShape(HeroCorner)
     val HeroPaddingH = 20.dp
     val HeroPaddingV = 20.dp

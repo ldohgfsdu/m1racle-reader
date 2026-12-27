@@ -78,7 +78,7 @@ object M1racleReaderTheme {
  * instead of hard-coding grays.
  */
 val ColorScheme.sheetContainer: Color
-    get() = surfaceContainer
+    get() = surface
 
 /** Shared OutlinedTextField colors — no dynamic purple, no fixed white. */
 @Composable
@@ -96,7 +96,7 @@ fun m1racleReaderOutlinedFieldColors(): TextFieldColors {
         cursorColor = scheme.primary,
         errorCursorColor = scheme.error,
         focusedBorderColor = scheme.primary,
-        unfocusedBorderColor = scheme.primary,
+        unfocusedBorderColor = scheme.outline,
         disabledBorderColor = scheme.outlineVariant,
         errorBorderColor = scheme.error,
         focusedLabelColor = scheme.onSurfaceVariant,

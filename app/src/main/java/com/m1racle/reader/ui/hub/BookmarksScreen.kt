@@ -1,5 +1,8 @@
 package com.m1racle.reader.ui.hub
 
+import com.m1racle.reader.ui.theme.M1racleReaderTheme
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,7 +19,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +36,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.m1racle.reader.R
-import com.m1racle.reader.data.local.BookmarkLocationKind
 import com.m1racle.reader.data.local.BookmarkWithDocument
 import com.m1racle.reader.data.repository.ReadingRepository
 import com.m1racle.reader.ui.home.HomeDesignTokens
@@ -74,6 +75,15 @@ fun BookmarksScreen(
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    BookmarksContent(uiState, onOpenDocument, modifier)
+}
+
+@Composable
+internal fun BookmarksContent(
+    uiState: BookmarksUiState,
+    onOpenDocument: (BookmarkWithDocument) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val bookmarks = uiState.bookmarks
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     HubGlassShell(
@@ -124,16 +134,19 @@ private fun BookmarkRow(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val headline = BookmarkRowFormatter.headline(bookmark.title, bookmark.documentName)
     Surface(
         shape = HomeDesignTokens.CardShape,
         color = scheme.surfaceContainerLow,
         modifier = modifier,
         onClick = onClick,
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Bookmark, null, Modifier.size(18.dp), tint = M1racleReaderTheme.extra.link)
+                Spacer(Modifier.size(8.dp))
                 Text(
-                    text = BookmarkRowFormatter.headline(bookmark.title, bookmark.documentName),
+                    text = headline,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = scheme.onSurface,
                     maxLines = 2,
@@ -149,29 +162,31 @@ private fun BookmarkRow(
                     color = scheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = bookmark.documentName,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (headline != bookmark.documentName) {
+                    Text(
+                        text = bookmark.documentName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     text = BookmarkRowFormatter.locationLine(bookmark.locationKind, bookmark.location),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                    color = scheme.primary,
+                    color = M1racleReaderTheme.extra.link,
                 )
             }
             bookmark.note?.takeIf { it.isNotBlank() }?.let { note ->
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = note,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

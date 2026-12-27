@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -57,55 +53,42 @@ fun ContinueReadingCard(
     ) { resolveDocumentCardTitles(document) }
     val heroShape = RoundedCornerShape(M1racleReaderTheme.cornerRadius.card)
     Box(modifier = modifier) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(heroShape)
                 .background(M1racleReaderTheme.surface.hero)
                 .combinedClickable(onClick = onOpen, onLongClick = { menuExpanded = true })
-                .padding(
-                    horizontal = HomeDesignTokens.HeroPaddingH,
-                    vertical = HomeDesignTokens.HeroPaddingV,
-                ),
+                .padding(start = HomeDesignTokens.HeroPaddingH, end = 16.dp,
+                    top = HomeDesignTokens.HeroPaddingV, bottom = HomeDesignTokens.HeroPaddingV),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.hub_continue_reading),
-                style = M1racleReaderTheme.typography.caption,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 40.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-            if (document.isPdf || document.isEpub) {
-                Box(Modifier.width(56.dp).height(76.dp).clip(RoundedCornerShape(8.dp))
-                    .background(scheme.surfaceContainer), contentAlignment = Alignment.Center) {
-                    com.m1racle.reader.image.DocumentCover(document, Modifier.matchParentSize()) {
-                        Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null,
-                            tint = scheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
-                    }
-                }
-                Spacer(Modifier.width(16.dp))
-            }
+            BookThumbnail(document, large = true)
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-            Text(
-                text = titles.displayTitle,
-                style = M1racleReaderTheme.typography.title.copy(fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
-                color = scheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+                Text(
+                    stringResource(R.string.hub_continue_reading),
+                    style = M1racleReaderTheme.typography.caption,
+                    fontWeight = FontWeight.Medium,
+                    color = M1racleReaderTheme.extra.link,
+                    modifier = Modifier.padding(end = 32.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = titles.displayTitle,
+                    style = M1racleReaderTheme.typography.title.copy(
+                        fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = scheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(positionLine, style = M1racleReaderTheme.typography.caption,
+                    color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = positionLine,
-                style = M1racleReaderTheme.typography.caption,
-                color = scheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
-        Box(Modifier.align(Alignment.TopEnd).padding(2.dp)) {
+        Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
             DocumentActionsButton(onClick = { menuExpanded = true })
             DocumentActionsMenu(document, menuExpanded, { menuExpanded = false }, onDelete)
         }
